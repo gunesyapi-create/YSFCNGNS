@@ -95,93 +95,243 @@ const NON_DRIVE = new Set(["footway", "path", "steps", "cycleway", "pedestrian",
 
 function main() {
   // ---------- Sahne ----------
+  const col = c => new THREE.Color(c).convertSRGBToLinear();
+  const std = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9 }, o));
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.prepend(renderer.domElement);
-
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9ccfe8);
-  scene.fog = new THREE.Fog(0x9ccfe8, 300, 1200);
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 2500);
+  scene.add(new THREE.HemisphereLight(col(0xbfd8ff), col(0x6b5a45), 0.7));
+  const sun = new THREE.DirectionalLight(col(0xfff1d6), 1.5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, far: 300 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
 
-  const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.5, 2500);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 0.9));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-  sun.position.set(200, 400, 150);
-  scene.add(sun);
+  // Gökyüzü ve yansıma haritası
+  const horizon = col(0xcfe0ee), zenith = col(0x3f7fd0), skyColors = [];
+  const skyGeo = new THREE.SphereGeometry(1500, 24, 12);
+  for (let i = 0; i < skyGeo.attributes.position.count; i++) {
+    const c = horizon.clone().lerp(zenith, Math.max(0, skyGeo.attributes.position.getY(i) / 900));
+    skyColors.push(c.r, c.g, c.b);
+  }
+  skyGeo.setAttribute("color", new THREE.Float32BufferAttribute(skyColors, 3));
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
+  scene.add(sky);
+  scene.fog = new THREE.Fog(horizon, 150, 800);
+  const envScene = new THREE.Scene();
+  envScene.add(sky.clone());
+  const envMap = new THREE.PMREMGenerator(renderer).fromScene(envScene, 0, 1, 2000).texture;
 
-  // Zemin (park/bahçe görünümü)
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(6000, 6000),
-    new THREE.MeshLambertMaterial({ color: 0x5f8f4a })
-  );
+  // ---------- Kodla üretilen dokular ----------
+  function tex(size, draw, rx = 1, ry = 1) {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    draw(c.getContext("2d"), size);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.anisotropy = 8;
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+  function noise(g, s, base, count, alpha) {
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < count; i++) {
+      g.fillStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},${Math.random() * alpha})`;
+      g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+    }
+  }
+  const grass = tex(256, (g, s) => noise(g, s, "#617a48", 12000, 0.18), 750, 750);
+  const asphalt = tex(256, (g, s) => noise(g, s, "#48494c", 9000, 0.18));
+  const marked = tex(256, (g, s) => {
+    noise(g, s, "#48494c", 9000, 0.18);
+    g.fillStyle = "#d8d8d0"; g.fillRect(8, 0, 5, s); g.fillRect(s - 13, 0, 5, s); g.fillRect(s / 2 - 3, 0, 6, s / 2);
+  });
+  const paving = tex(128, (g, s) => {
+    noise(g, s, "#a7a298", 1500, 0.15);
+    g.fillStyle = "rgba(0,0,0,.25)";
+    for (let i = 0; i < s; i += 16) { g.fillRect(i, 0, 1, s); g.fillRect(0, i, s, 1); }
+  });
+  const facade = tex(128, (g, s) => {
+    noise(g, s, "#f2efe8", 500, 0.08);
+    g.fillStyle = "#cfc9bd"; g.fillRect(0, 0, s, 7);
+    g.fillStyle = "#fff"; g.fillRect(28, 30, 72, 70);
+    const gr = g.createLinearGradient(28, 30, 100, 100);
+    gr.addColorStop(0, "#8fb3cc"); gr.addColorStop(1, "#1d2a37");
+    g.fillStyle = gr; g.fillRect(33, 35, 62, 60);
+    g.fillStyle = "#fff"; g.fillRect(62, 35, 4, 60);
+    g.fillStyle = "#555"; g.fillRect(20, 94, 88, 4); g.fillRect(20, 118, 88, 5);
+    for (let x = 20; x < 108; x += 8) g.fillRect(x, 94, 2, 26);
+  }, 1 / 3, -1 / 3);
+  facade.offset.set(0, 1 / 3);
+  const tiles = tex(64, (g, s) => {
+    noise(g, s, "#a94f35", 400, 0.2);
+    g.fillStyle = "rgba(0,0,0,.35)";
+    for (let y = 0; y < s; y += 16) {
+      g.fillRect(0, y, s, 3);
+      for (let x = (y % 32) / 2; x < s; x += 16) g.fillRect(x, y, 2, 16);
+    }
+  });
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), std({ map: grass }));
   ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   scene.add(ground);
 
-  // ---------- Yollar (şerit olarak tek mesh) ----------
-  const roadPositions = [];
-  const roadPoints = [];
-  for (const r of OSM.roads) {
-    if (NON_DRIVE.has(r.t)) continue;
-    const hw = (ROAD_WIDTH[r.t] || 5) / 2;
-    const p = r.p;
-    for (const q of p) roadPoints.push(q);
-    for (let i = 0; i < p.length - 1; i++) {
-      const [x1, z1] = p[i], [x2, z2] = p[i + 1];
-      const dx = x2 - x1, dz = z2 - z1;
-      const L = Math.hypot(dx, dz);
-      if (L < 1e-6) continue;
-      const nx = (-dz / L) * hw, nz = (dx / L) * hw;
-      const a = [x1 + nx, z1 + nz], b = [x1 - nx, z1 - nz];
-      const c = [x2 - nx, z2 - nz], d = [x2 + nx, z2 + nz];
-      const y = 0.05;
-      roadPositions.push(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1],
-                         a[0], y, a[1], c[0], y, c[1], d[0], y, d[1]);
+  const buf = () => ({ p: [], u: [] });
+  const push = (B, x, y, z, u, v) => { B.p.push(x, y, z); B.u.push(u, v); };
+  function mesh(B, mat, casts) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(B.p, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(B.u, 2));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    m.castShadow = !!casts;
+    scene.add(m);
+  }
+
+  // ---------- Yollar ve kaldırımlar ----------
+  function strip(B, x1, z1, x2, z2, hw, y, v0, v1) {
+    const L = Math.hypot(x2 - x1, z2 - z1), nx = (-(z2 - z1) / L) * hw, nz = ((x2 - x1) / L) * hw;
+    const q = [[x1 + nx, z1 + nz, 0, v0], [x1 - nx, z1 - nz, 1, v0], [x2 - nx, z2 - nz, 1, v1], [x2 + nx, z2 + nz, 0, v1]];
+    for (const i of [0, 2, 1, 0, 3, 2]) push(B, q[i][0], y, q[i][1], q[i][2], q[i][3]); // yüzey yukarı bakar
+  }
+  function disc(B, cx, cz, r, y) { // virajlardaki boşlukları kapatır
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5, b = a + Math.PI / 5;
+      for (const [px, pz] of [[cx, cz], [cx + r * Math.cos(b), cz + r * Math.sin(b)], [cx + r * Math.cos(a), cz + r * Math.sin(a)]])
+        push(B, px, y, pz, px / 4, pz / 4);
     }
   }
-  const roadGeo = new THREE.BufferGeometry();
-  roadGeo.setAttribute("position", new THREE.Float32BufferAttribute(roadPositions, 3));
-  roadGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ color: 0x3a3a3a })));
+  const lanes = buf(), plain = buf(), walk = buf(), segs = [], roadPoints = [];
+  OSM.roads.forEach((r, n) => {
+    if (NON_DRIVE.has(r.t)) return;
+    const hw = (ROAD_WIDTH[r.t] || 5) / 2;
+    let d = 0;
+    r.p.forEach(([ax, az], i) => {
+      roadPoints.push(r.p[i]);
+      disc(walk, ax, az, hw + 2, 0.025);
+      disc(plain, ax, az, hw, 0.065);
+      if (i === r.p.length - 1) return;
+      const [bx, bz] = r.p[i + 1], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.01) return;
+      segs.push([ax, az, bx, bz, hw]);
+      strip(walk, ax, az, bx, bz, hw + 2, 0.035, d / 4, (d + L) / 4);
+      strip(hw >= 3 ? lanes : plain, ax, az, bx, bz, hw, 0.075 + (n % 5) * 0.003, d / 8, (d + L) / 8);
+      d += L;
+    });
+  });
+  mesh(walk, std({ map: paving }));
+  mesh(plain, std({ map: asphalt }));
+  mesh(lanes, std({ map: marked }));
 
-  // ---------- Binalar (ekstrüde şekiller) ----------
-  const palette = [0xd9cfc1, 0xc7b8a0, 0xe8e2d6, 0xb9c4cc, 0xd1a58a, 0xa9b89a];
-  const colliders = [];
+  // ---------- Binalar (malzemeye göre birleştirilmiş) ----------
+  const WALL = [0xe8dcc8, 0xd9b99b, 0xf0ece4, 0xb9c8d4, 0xd8a58a, 0xc5cfae];
+  const walls = WALL.map(buf), flat = buf(), roof = buf(), colliders = [];
   for (const b of OSM.buildings) {
     const p = b.p;
-    const shape = new THREE.Shape();
-    shape.moveTo(p[0][0], -p[0][1]);
-    for (let i = 1; i < p.length; i++) shape.lineTo(p[i][0], -p[i][1]);
+    const shape = new THREE.Shape(p.map(([px, pz]) => new THREE.Vector2(px, -pz)));
     const geo = new THREE.ExtrudeGeometry(shape, { depth: b.h, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2); // şekli dik yap
-    const colorIndex = Math.abs(Math.floor(p[0][0] * 7 + p[0][1] * 3)) % palette.length;
-    const mat = new THREE.MeshLambertMaterial({ color: palette[colorIndex] });
-    scene.add(new THREE.Mesh(geo, mat));
+    geo.rotateX(-Math.PI / 2);
+    const P = geo.attributes.position.array, U = geo.attributes.uv.array;
+    const wall = walls[Math.abs(Math.floor(p[0][0] * 7 + p[0][1] * 3)) % WALL.length];
+    for (const g of geo.groups)
+      for (let i = g.start; i < g.start + g.count; i++)
+        push(g.materialIndex ? wall : flat, P[3 * i], P[3 * i + 1], P[3 * i + 2], U[2 * i], U[2 * i + 1]);
 
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const [x, z] of p) {
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    const xs = p.map(q => q[0]), zs = p.map(q => q[1]);
+    colliders.push({ p, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) });
+
+    if (b.h <= 15) { // alçak binalara kiremit çatı
+      const cx = xs.slice(1).reduce((t, q) => t + q, 0) / (p.length - 1);
+      const cz = zs.slice(1).reduce((t, q) => t + q, 0) / (p.length - 1);
+      for (let i = 0; i < p.length - 1; i++)
+        for (const [px, py, pz] of [[p[i][0], b.h, p[i][1]], [p[i + 1][0], b.h, p[i + 1][1]], [cx, b.h + 1.8, cz]])
+          push(roof, px, py + 0.02, pz, (px + pz) / 2, py / 0.6);
     }
-    colliders.push({ p, minX, maxX, minZ, maxZ });
   }
+  walls.forEach((B, i) => mesh(B, std({ color: col(WALL[i]), map: facade }), true));
+  mesh(flat, std({ color: col(0x8d8a85) }), true);
+  mesh(roof, std({ map: tiles, side: THREE.DoubleSide }), true);
+
+  // ---------- Süs: ağaç ve sokak lambası (harita verisi değil) ----------
+  const onRoad = (px, pz) => segs.some(([ax, az, bx, bz, w]) => {
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(px - ax - t * dx, pz - az - t * dz) < w + 0.8;
+  });
+  const trees = [], lamps = [];
+  let count = 0;
+  for (const [ax, az, bx, bz, hw] of segs) {
+    const L = Math.hypot(bx - ax, bz - az);
+    for (let t = 7; t < L && count < 1500; t += 15) {
+      const side = count % 2 ? 1 : -1;
+      const px = ax + ((bx - ax) * t) / L - ((bz - az) / L) * side * (hw + 1.5);
+      const pz = az + ((bz - az) * t) / L + ((bx - ax) / L) * side * (hw + 1.5);
+      if (onRoad(px, pz) || colliders.some(c => px > c.minX && px < c.maxX && pz > c.minZ && pz < c.maxZ)) continue;
+      (count++ % 3 ? trees : lamps).push([px, pz]);
+    }
+  }
+  function instances(geo, mat, list, y) {
+    const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
+    list.forEach(([px, pz], i) => { o.position.set(px, y, pz); o.rotation.y = i; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.castShadow = true;
+    m.frustumCulled = false;
+    scene.add(m);
+  }
+  instances(new THREE.CylinderGeometry(0.15, 0.22, 2.4, 6), std({ color: col(0x5b4330) }), trees, 1.2);
+  instances(new THREE.IcosahedronGeometry(1.5, 1), std({ color: col(0x3f6b2f), flatShading: true }), trees, 3.3);
+  instances(new THREE.CylinderGeometry(0.07, 0.11, 6, 6), std({ color: col(0x55585c) }), lamps, 3);
+  instances(new THREE.BoxGeometry(0.6, 0.2, 0.6), std({ color: col(0xfff1c4) }), lamps, 6.05);
 
   // ---------- Araba ----------
-  const car = new THREE.Group();
-  const paint = new THREE.MeshLambertMaterial({ color: 0xd62828 });
-  const glass = new THREE.MeshLambertMaterial({ color: 0x1d2b36 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.8, 4.6), paint);
-  body.position.y = 0.75;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 2.3), glass);
-  cabin.position.set(0, 1.4, -0.2);
-  car.add(body, cabin);
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
-  for (const [wx, wz] of [[1.05, 1.5], [-1.05, 1.5], [1.05, -1.5], [-1.05, -1.5]]) {
-    const w = new THREE.Mesh(wheelGeo, wheelMat);
-    w.position.set(wx, 0.38, wz);
-    car.add(w);
+  const car = new THREE.Group(), wheels = [];
+  const paint = new THREE.MeshPhysicalMaterial({ color: col(0xb3121b), metalness: 0.6, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, envMap });
+  const glass = std({ color: col(0x1a2530), metalness: 0.9, roughness: 0.05, envMap });
+  const chrome = std({ color: col(0xcfd3d8), metalness: 1, roughness: 0.25, envMap });
+  const rubber = std({ color: col(0x151515) });
+  const glow = c => std({ color: col(c), emissive: col(c), emissiveIntensity: 0.7 });
+  function add(geo, mat, px = 0, py = 0, pz = 0, parent = car) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz);
+    m.castShadow = true;
+    parent.add(m);
+  }
+  function profile(points, width) { // yan profil çizip genişlik boyunca uzatır
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([u, v]) => new THREE.Vector2(u, v))),
+      { depth: width, bevelSize: 0.08, bevelThickness: 0.12, bevelSegments: 4 });
+    g.translate(0, 0, -width / 2);
+    g.rotateY(Math.PI / 2);
+    return g;
+  }
+  add(profile([[-2.15, 0.45], [-2.18, 1], [-1.6, 1.07], [0.8, 1.05], [2.1, 0.82], [2.18, 0.45]], 1.75), paint);
+  add(profile([[-1.55, 1.1], [-1, 1.6], [0.15, 1.6], [0.95, 1.1]], 1.5), glass);
+  add(profile([[-1.05, 1.64], [-0.9, 1.7], [0.05, 1.7], [0.18, 1.64]], 1.52), paint);
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.45, 0.14, 0.08), glow(0xfff4d0), s * 0.6, 0.72, -2.27);
+    add(new THREE.BoxGeometry(0.45, 0.16, 0.08), glow(0xff1a1a), s * 0.6, 0.85, 2.27);
+    add(new THREE.BoxGeometry(0.22, 0.14, 0.18), paint, s * 1.08, 1.17, -0.75);
+    for (const wz of [-1.45, 1.45]) {
+      const w = new THREE.Group();
+      w.position.set(s * 0.92, 0.42, wz);
+      car.add(w);
+      wheels.push(w);
+      add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 24).rotateZ(Math.PI / 2), rubber, 0, 0, 0, w);
+      add(new THREE.CylinderGeometry(0.27, 0.27, 0.32, 16).rotateZ(Math.PI / 2), chrome, 0, 0, 0, w);
+      add(new THREE.BoxGeometry(0.34, 0.46, 0.07), rubber, 0, 0, 0, w);
+    }
   }
   scene.add(car);
 
@@ -191,7 +341,10 @@ function main() {
     let best = roadPoints[0];
     for (const q of roadPoints) if (Math.hypot(q[0], q[1]) < Math.hypot(best[0], best[1])) best = q;
     x = best[0]; z = best[1];
+    const first = segs.find(g => g[0] === x && g[1] === z);
+    if (first) h = Math.atan2(first[0] - first[2], first[1] - first[3]); // yol yönüne bak
   }
+  camera.position.set(x + Math.sin(h) * 9, 3.8, z + Math.cos(h) * 9);
 
   // ---------- Görev: işaretli noktaya git ----------
   const marker = new THREE.Mesh(
@@ -375,13 +528,17 @@ function main() {
 
     // Üçüncü şahıs kamera
     const fx = -Math.sin(h), fz = -Math.cos(h);
-    const want = new THREE.Vector3(x - fx * 11, 5.5, z - fz * 11);
+    const want = new THREE.Vector3(x - fx * 9, 3.8, z - fz * 9);
     camera.position.lerp(want, 1 - Math.exp(-6 * dt));
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;
     }
-    camera.lookAt(x, 1.5, z);
+    camera.lookAt(x + fx * 4, 1.2, z + fz * 4);
+    for (const w of wheels) w.rotation.x -= (v * dt) / 0.42;
+    sun.position.set(x + 60, 90, z + 40);
+    sun.target.position.set(x, 0, z);
+    sky.position.copy(camera.position);
 
     renderer.render(scene, camera);
     drawMiniMap();
