@@ -1,799 +1,433 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>İstanbul 3D Ultra — 22 Görsel Efekt</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
-    body {
-      overflow: hidden;
-      background: #0b101d;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #f8fafc;
-    }
-    canvas { display: block; }
-
-    /* Motion blur ve sinematik hız çizgileri katmanı */
-    #speedOverlay {
-      position: fixed; inset: 0; pointer-events: none; z-index: 5;
-      opacity: 0;
-      transition: opacity 0.12s;
-      background: radial-gradient(circle at center, transparent 48%, rgba(14, 165, 233, 0.16) 80%, rgba(2, 6, 23, 0.55) 100%);
-    }
-
-    /* Sol üst bilgi paneli */
-    #hud {
-      position: fixed; top: 14px; left: 14px; z-index: 20;
-      width: 270px;
-      background: rgba(10, 15, 28, 0.78);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 14px;
-      padding: 13px 15px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    }
-    #hud h1 {
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      color: #fbbf24;
-      margin-bottom: 5px;
-    }
-    #hud .sub {
-      font-size: 11.5px;
-      color: #cbd5e1;
-      line-height: 1.45;
-      margin-bottom: 9px;
-    }
-    .stats {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 7px;
-      margin-bottom: 9px;
-    }
-    .stat-box {
-      background: rgba(255, 255, 255, 0.06);
-      border-radius: 8px;
-      padding: 6px 8px;
-    }
-    .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
-    .stat-val { font-size: 14px; font-weight: 700; color: #f8fafc; }
-    .btn-row { display: flex; gap: 7px; }
-    button {
-      flex: 1;
-      padding: 7px 9px;
-      border: none;
-      border-radius: 8px;
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    #modeBtn { background: #f97316; color: #fff; }
-    #camBtn { background: #334155; color: #f8fafc; }
-
-    /* Sağ üst 22 efekt paneli */
-    #fxPanel {
-      position: fixed; top: 14px; right: 14px; z-index: 20;
-      width: 245px;
-      background: rgba(10, 15, 28, 0.8);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 14px;
-      padding: 11px 13px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-      max-height: calc(100vh - 28px);
-      overflow-y: auto;
-    }
-    #fxPanel h2 {
-      font-size: 11px;
-      color: #fbbf24;
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      margin: 8px 0 4px;
-    }
-    #fxPanel h2:first-child { margin-top: 0; }
-    .fx-item {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      font-size: 11.5px;
-      color: #e2e8f0;
-      padding: 2.5px 0;
-      cursor: pointer;
-    }
-    .fx-item input { accent-color: #f97316; cursor: pointer; }
-
-    #bottomBar {
-      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-      z-index: 20;
-      background: rgba(10, 15, 28, 0.75);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 999px;
-      padding: 7px 18px;
-      font-size: 12px;
-      color: #e2e8f0;
-      display: flex;
-      gap: 16px;
-      align-items: center;
-    }
-    #bottomBar b { color: #fbbf24; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Osmangazi Mahallesi - Darıca Sürüş</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+  #hud { position: absolute; top: 10px; left: 10px; color: #fff; background: rgba(0,0,0,.55);
+         padding: 10px 14px; border-radius: 8px; font-size: 15px; line-height: 1.6; pointer-events: none; }
+  #map { position: absolute; right: 10px; bottom: 10px; width: 200px; height: 200px;
+         border: 2px solid #fff; border-radius: 8px; background: #222; }
+  #msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+         color: #fff; font-size: 18px; text-align: center; padding: 20px; background: #111; }
+  #touch { position: absolute; left: 10px; bottom: 16px; display: none; gap: 8px; }
+  #touch button { width: 58px; height: 58px; font-size: 22px; border: 0; border-radius: 50%;
+                  background: rgba(255,255,255,.6); touch-action: none; user-select: none; -webkit-user-select: none; }
+  @media (pointer: coarse) { #touch { display: flex; } #map { width: 130px; height: 130px; top: 10px; bottom: auto; } }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r160/three.min.js"></script>
 </head>
 <body>
-  <div id="speedOverlay"></div>
+<div id="hud"></div>
+<canvas id="map" width="400" height="400"></canvas>
+<div id="touch">
+  <button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button>
+  <button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button>
+</div>
+<div id="msg"></div>
 
-  <div id="hud">
-    <h1>İSTANBUL 3D • Ultra 22 FX</h1>
-    <div class="sub">
-      <b>WASD / Oklar:</b> Sür & Uç  •  <b>Space:</b> Boost<br>
-      <b>Shift:</b> Drift / Dalış  •  <b>F:</b> Araba ↔ Jet
-    </div>
-    <div class="stats">
-      <div class="stat-box">
-        <div class="stat-label">Hız</div>
-        <div class="stat-val" id="speedVal">0 km/s</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-label">Mod</div>
-        <div class="stat-val" id="modeVal">Araba</div>
-      </div>
-    </div>
-    <div class="btn-row">
-      <button id="modeBtn">Jet'e Geç (F)</button>
-      <button id="camBtn">Kamera (C)</button>
-    </div>
-  </div>
+<script>
+// Harita verisi açılışta OpenStreetMap'ten (Overpass API) çekilir. © OpenStreetMap katkıda bulunanları (ODbL)
+let OSM = null;
+const SERVERS = ["https://overpass-api.de/api/interpreter",
+                 "https://overpass.kumi.systems/api/interpreter"];
 
-  <div id="fxPanel">
-    <h2>İlk 11 Efekt</h2>
-    <label class="fx-item"><input type="checkbox" id="t1" checked> 1. PBR Materials</label>
-    <label class="fx-item"><input type="checkbox" id="t2" checked> 2. Ridged Fractal Terrain</label>
-    <label class="fx-item"><input type="checkbox" id="t3" checked> 3. Procedural Foliage</label>
-    <label class="fx-item"><input type="checkbox" id="t4" checked> 4. Particle Simulation</label>
-    <label class="fx-item"><input type="checkbox" id="t5" checked> 5. Procedural City</label>
-    <label class="fx-item"><input type="checkbox" id="t6" checked> 6. Screen-Space Reflections</label>
-    <label class="fx-item"><input type="checkbox" id="t7" checked> 7. Ocean Wave Spectrum</label>
-    <label class="fx-item"><input type="checkbox" id="t8" checked> 8. Ray-Marched Vapor</label>
-    <label class="fx-item"><input type="checkbox" id="t9" checked> 9. Volumetric Clouds</label>
-    <label class="fx-item"><input type="checkbox" id="t10" checked> 10. God Rays</label>
-    <label class="fx-item"><input type="checkbox" id="t11" checked> 11. Anamorphic Lens</label>
+async function overpass(query) {
+  let lastError;
+  for (const url of SERVERS) {
+    try {
+      const res = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }),
+                                     signal: AbortSignal.timeout(90000) });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return (await res.json()).elements;
+    } catch (e) { lastError = e; }
+  }
+  throw lastError;
+}
 
-    <h2>Yeni Eklenen 11 Efekt</h2>
-    <label class="fx-item"><input type="checkbox" id="n1" checked> 12. Procedural Noise</label>
-    <label class="fx-item"><input type="checkbox" id="n2" checked> 13. Normal Mapping</label>
-    <label class="fx-item"><input type="checkbox" id="n3" checked> 14. Roughness Map</label>
-    <label class="fx-item"><input type="checkbox" id="n4" checked> 15. Ambient Occlusion</label>
-    <label class="fx-item"><input type="checkbox" id="n5" checked> 16. Soft Shadows</label>
-    <label class="fx-item"><input type="checkbox" id="n6" checked> 17. Rain Particles</label>
-    <label class="fx-item"><input type="checkbox" id="n7" checked> 18. Motion Blur</label>
-    <label class="fx-item"><input type="checkbox" id="n8" checked> 19. Fresnel Rim Light</label>
-    <label class="fx-item"><input type="checkbox" id="n9" checked> 20. Volumetric Fog</label>
-    <label class="fx-item"><input type="checkbox" id="n10" checked> 21. Emissive Bloom</label>
-    <label class="fx-item"><input type="checkbox" id="n11" checked> 22. ACES Filmic Tone Mapping</label>
-  </div>
+function parseHeight(tags) {
+  const h = parseFloat(tags.height);
+  if (h > 0) return h;
+  const levels = parseFloat(tags["building:levels"]);
+  return levels > 0 ? levels * 3 : 9; // bilgi yoksa 3 kat
+}
 
-  <div id="bottomBar">
-    <span>Bölge: <b id="zoneVal">Sahil Yolu</b></span>
-    <span>Konum: <b id="posVal">0, 0</b></span>
-    <span>Trafik: <b id="trafVal">14 Araç</b></span>
-  </div>
+async function loadMap() {
+  const district = '[out:json][timeout:80];area["name"="Darıca"]["boundary"="administrative"]->.d;';
+  const rels = await overpass(district +
+    'relation(area.d)["name"~"^Osmangazi"]["boundary"="administrative"];out tags;');
+  let filter, approximate = false;
+  if (rels.length) {
+    filter = `rel(${rels[0].id});map_to_area->.m;(way(area.m)["highway"];way(area.m)["building"];);`;
+  } else {
+    // Sınır çizilmemişse mahalle noktasının 600 m çevresi alınır
+    const nodes = await overpass(district + 'node(area.d)["place"]["name"~"^Osmangazi"];out;');
+    if (!nodes.length) throw new Error("OSM'de Darıca içinde Osmangazi bulunamadı.");
+    const around = `(around:600,${nodes[0].lat},${nodes[0].lon})`;
+    filter = `(way${around}["highway"];way${around}["building"];);`;
+    approximate = true;
+  }
+  const ways = (await overpass("[out:json][timeout:80];" + filter + "out geom;"))
+    .filter(w => w.geometry);
+  if (!ways.length) throw new Error("Harita verisi boş döndü.");
 
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  let lat0 = 0, lon0 = 0, n = 0;
+  for (const w of ways) for (const g of w.geometry) { lat0 += g.lat; lon0 += g.lon; n++; }
+  lat0 /= n; lon0 /= n;
+  const mLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+  const toXZ = g => [(g.lon - lon0) * mLon, -(g.lat - lat0) * 110574];
+
+  const data = { roads: [], buildings: [], approximate };
+  for (const w of ways) {
+    const p = w.geometry.map(toXZ);
+    if (w.tags.highway) data.roads.push({ t: w.tags.highway, p });
+    else if (w.tags.building && p.length >= 3) data.buildings.push({ h: parseHeight(w.tags), p });
+  }
+  return data;
+}
+
+const ROAD_WIDTH = { motorway: 14, trunk: 12, primary: 10, secondary: 9, tertiary: 8,
+                     unclassified: 7, residential: 6, living_street: 5, service: 4.5,
+                     track: 3, road: 6 };
+const NON_DRIVE = new Set(["footway", "path", "steps", "cycleway", "pedestrian", "bridleway", "corridor"]);
+
+function main() {
+  // ---------- Sahne ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9ccfe8);
+  scene.fog = new THREE.Fog(0x9ccfe8, 300, 1200);
+
+  const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.5, 2500);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 0.9));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  sun.position.set(200, 400, 150);
+  scene.add(sun);
+
+  // Zemin (park/bahçe görünümü)
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.MeshLambertMaterial({ color: 0x5f8f4a })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // ---------- Yollar (şerit olarak tek mesh) ----------
+  const roadPositions = [];
+  const roadPoints = [];
+  for (const r of OSM.roads) {
+    if (NON_DRIVE.has(r.t)) continue;
+    const hw = (ROAD_WIDTH[r.t] || 5) / 2;
+    const p = r.p;
+    for (const q of p) roadPoints.push(q);
+    for (let i = 0; i < p.length - 1; i++) {
+      const [x1, z1] = p[i], [x2, z2] = p[i + 1];
+      const dx = x2 - x1, dz = z2 - z1;
+      const L = Math.hypot(dx, dz);
+      if (L < 1e-6) continue;
+      const nx = (-dz / L) * hw, nz = (dx / L) * hw;
+      const a = [x1 + nx, z1 + nz], b = [x1 - nx, z1 - nz];
+      const c = [x2 - nx, z2 - nz], d = [x2 + nx, z2 + nz];
+      const y = 0.05;
+      roadPositions.push(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1],
+                         a[0], y, a[1], c[0], y, c[1], d[0], y, d[1]);
+    }
+  }
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute("position", new THREE.Float32BufferAttribute(roadPositions, 3));
+  roadGeo.computeVertexNormals();
+  scene.add(new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ color: 0x3a3a3a })));
+
+  // ---------- Binalar (ekstrüde şekiller) ----------
+  const palette = [0xd9cfc1, 0xc7b8a0, 0xe8e2d6, 0xb9c4cc, 0xd1a58a, 0xa9b89a];
+  const colliders = [];
+  for (const b of OSM.buildings) {
+    const p = b.p;
+    const shape = new THREE.Shape();
+    shape.moveTo(p[0][0], -p[0][1]);
+    for (let i = 1; i < p.length; i++) shape.lineTo(p[i][0], -p[i][1]);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: b.h, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2); // şekli dik yap
+    const colorIndex = Math.abs(Math.floor(p[0][0] * 7 + p[0][1] * 3)) % palette.length;
+    const mat = new THREE.MeshLambertMaterial({ color: palette[colorIndex] });
+    scene.add(new THREE.Mesh(geo, mat));
+
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of p) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    colliders.push({ p, minX, maxX, minZ, maxZ });
+  }
+
+  // ---------- Araba ----------
+  const car = new THREE.Group();
+  const paint = new THREE.MeshLambertMaterial({ color: 0xd62828 });
+  const glass = new THREE.MeshLambertMaterial({ color: 0x1d2b36 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.8, 4.6), paint);
+  body.position.y = 0.75;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 2.3), glass);
+  cabin.position.set(0, 1.4, -0.2);
+  car.add(body, cabin);
+  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+  for (const [wx, wz] of [[1.05, 1.5], [-1.05, 1.5], [1.05, -1.5], [-1.05, -1.5]]) {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.position.set(wx, 0.38, wz);
+    car.add(w);
+  }
+  scene.add(car);
+
+  // ---------- Başlangıç noktası: merkeze en yakın yol ----------
+  let x = 0, z = 0, h = 0, v = 0, shake = 0;
+  if (roadPoints.length) {
+    let best = roadPoints[0];
+    for (const q of roadPoints) if (Math.hypot(q[0], q[1]) < Math.hypot(best[0], best[1])) best = q;
+    x = best[0]; z = best[1];
+  }
+
+  // ---------- Görev: işaretli noktaya git ----------
+  const marker = new THREE.Mesh(
+    new THREE.CylinderGeometry(3, 3, 80, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffd400, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+  );
+  scene.add(marker);
+  let target = null, timeLeft = 0, score = 0, message = "";
+
+  function pickMission() {
+    for (let i = 0; i < 300; i++) {
+      const q = roadPoints[(Math.random() * roadPoints.length) | 0];
+      if (!q) break;
+      const d = Math.hypot(q[0] - x, q[1] - z);
+      if (d > 120 && d < 500) { target = q; break; }
+    }
+    if (!target) target = roadPoints.length ? roadPoints[0] : [x + 150, z];
+    marker.position.set(target[0], 40, target[1]);
+    timeLeft = 75;
+  }
+  pickMission();
+
+  // ---------- Girdi ----------
+  const keys = {};
+  addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+  });
+  addEventListener("keyup", e => { keys[e.code] = false; });
+  const k = {
+    up: () => keys.KeyW || keys.ArrowUp,
+    down: () => keys.KeyS || keys.ArrowDown,
+    left: () => keys.KeyA || keys.ArrowLeft,
+    right: () => keys.KeyD || keys.ArrowRight,
+    brake: () => keys.Space,
+  };
+
+  // Dokunmatik tuşlar
+  for (const btn of document.querySelectorAll("#touch button")) {
+    const set = on => e => { e.preventDefault(); keys[btn.dataset.key] = on; };
+    btn.addEventListener("pointerdown", set(true));
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) btn.addEventListener(ev, set(false));
+  }
+
+  // ---------- Çarpışma (araba dikdörtgeni köşeleri vs bina poligonu) ----------
+  function inPoly(px, pz, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i], [xj, zj] = pts[j];
+      if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function collides(cx, cz, heading) {
+    const c = Math.cos(heading), s = Math.sin(heading);
+    const corners = [[1.05, 2.3], [-1.05, 2.3], [1.05, -2.3], [-1.05, -2.3]];
+    for (const [lx, lz] of corners) {
+      const px = cx + c * lx - s * lz;
+      const pz = cz - s * lx - c * lz;
+      for (const col of colliders) {
+        if (px < col.minX || px > col.maxX || pz < col.minZ || pz > col.maxZ) continue;
+        if (inPoly(px, pz, col.p)) return true;
       }
     }
-  </script>
+    return false;
+  }
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+  // ---------- Mini harita (önceden çizilmiş arka plan) ----------
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [px, pz] of roadPoints) {
+    minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+    minZ = Math.min(minZ, pz); maxZ = Math.max(maxZ, pz);
+  }
+  for (const b of colliders) {
+    minX = Math.min(minX, b.minX); maxX = Math.max(maxX, b.maxX);
+    minZ = Math.min(minZ, b.minZ); maxZ = Math.max(maxZ, b.maxZ);
+  }
+  const span = Math.max(maxX - minX, maxZ - minZ, 1);
+  const S = Math.min(2048 / span, 4); // piksel/metre
+  const off = document.createElement("canvas");
+  off.width = Math.ceil((maxX - minX) * S) + 2;
+  off.height = Math.ceil((maxZ - minZ) * S) + 2;
+  const octx = off.getContext("2d");
+  const toPx = (px, pz) => [(px - minX) * S, (pz - minZ) * S];
+  octx.fillStyle = "#2f4a2f";
+  octx.fillRect(0, 0, off.width, off.height);
+  octx.fillStyle = "#b9b9b9";
+  for (const b of colliders) {
+    octx.beginPath();
+    b.p.forEach(([px, pz], i) => {
+      const [X, Y] = toPx(px, pz);
+      i ? octx.lineTo(X, Y) : octx.moveTo(X, Y);
+    });
+    octx.fill();
+  }
+  octx.strokeStyle = "#e6e6e6";
+  octx.lineCap = "round";
+  octx.lineJoin = "round";
+  for (const r of OSM.roads) {
+    if (NON_DRIVE.has(r.t)) continue;
+    octx.lineWidth = Math.max(1, (ROAD_WIDTH[r.t] || 5) * S);
+    octx.beginPath();
+    r.p.forEach(([px, pz], i) => {
+      const [X, Y] = toPx(px, pz);
+      i ? octx.lineTo(X, Y) : octx.moveTo(X, Y);
+    });
+    octx.stroke();
+  }
+  const mapCanvas = document.getElementById("map");
+  const mctx = mapCanvas.getContext("2d");
+  const hud = document.getElementById("hud");
 
-    // --- Sahne ve Renderer ---
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x13192b);
-    const fog = new THREE.FogExp2(0x283552, 0.0024);
-    scene.fog = fog;
+  function drawMiniMap() {
+    const R = 150 * S;                  // ekranda 150 m yarıçap
+    const [cx, cy] = toPx(x, z);
+    const N = mapCanvas.width;
+    mctx.fillStyle = "#222";
+    mctx.fillRect(0, 0, N, N);
+    mctx.drawImage(off, cx - R, cy - R, 2 * R, 2 * R, 0, 0, N, N);
+    const scale = N / (2 * R);
+    if (target) {
+      const [tx, ty] = toPx(target[0], target[1]);
+      const mx = N / 2 + (tx - cx) * scale, my = N / 2 + (ty - cy) * scale;
+      mctx.fillStyle = "#ffd400";
+      mctx.beginPath(); mctx.arc(mx, my, 7, 0, Math.PI * 2); mctx.fill();
+    }
+    mctx.save();
+    mctx.translate(N / 2, N / 2);
+    mctx.rotate(-h);
+    mctx.fillStyle = "#e0231b";
+    mctx.beginPath();
+    mctx.moveTo(0, -12); mctx.lineTo(8, 9); mctx.lineTo(-8, 9); mctx.closePath();
+    mctx.fill();
+    mctx.restore();
+  }
 
-    const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 2500);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  // ---------- Döngü ----------
+  function update(dt) {
+    // Hız
+    if (k.up()) v += 22 * dt;
+    else if (k.down()) v -= (v > 0.5 ? 34 : 10) * dt;
+    else v -= Math.sign(v) * Math.min(Math.abs(v), 6 * dt);
+    if (k.brake()) v -= Math.sign(v) * Math.min(Math.abs(v), 40 * dt);
+    v = Math.max(-12, Math.min(50, v));
+
+    // Direksiyon (hızla birlikte, geri giderken ters yön)
+    const steer = (k.left() ? 1 : 0) - (k.right() ? 1 : 0);
+    const dir = v < 0 ? -1 : 1;
+    h += steer * 1.9 * Math.min(1, Math.abs(v) / 10) * dir * dt;
+
+    // Hareket
+    const px = x, pz = z;
+    x += -Math.sin(h) * v * dt;
+    z += -Math.cos(h) * v * dt;
+    if (collides(x, z, h)) {
+      x = px; z = pz;
+      if (Math.abs(v) > 5) shake = 0.4;
+      v *= -0.25;
+      if (Math.abs(v) < 1) v = 0;
+    }
+    if (shake > 0) shake = Math.max(0, shake - dt);
+
+    // Görev
+    if (target) {
+      timeLeft -= dt;
+      if (Math.hypot(target[0] - x, target[1] - z) < 9) {
+        score++;
+        message = "Nokta tamam!";
+        pickMission();
+      } else if (timeLeft <= 0) {
+        message = "Süre doldu, yeni nokta.";
+        pickMission();
+      }
+    }
+  }
+
+  function render(dt) {
+    car.position.set(x, 0, z);
+    car.rotation.y = h;
+    marker.rotation.y += dt;
+
+    // Üçüncü şahıs kamera
+    const fx = -Math.sin(h), fz = -Math.cos(h);
+    const want = new THREE.Vector3(x - fx * 11, 5.5, z - fz * 11);
+    camera.position.lerp(want, 1 - Math.exp(-6 * dt));
+    if (shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake;
+    }
+    camera.lookAt(x, 1.5, z);
+
+    renderer.render(scene, camera);
+    drawMiniMap();
+
+    const kmh = Math.round(Math.abs(v) * 3.6);
+    hud.innerHTML =
+      `Hız: <b>${kmh} km/h</b><br>` +
+      `Skor: <b>${score}</b><br>` +
+      (OSM.approximate ? "Sınır yok: yaklaşık alan (600 m)<br>" : "") +
+      (target ? `Hedefe kalan süre: <b>${Math.max(0, timeLeft).toFixed(0)} sn</b><br>` : "") +
+      (message ? `<span style="color:#ffd400">${message}</span><br>` : "") +
+      `<small>W/S veya ↑/↓: gaz/fren &nbsp; A/D veya ←/→: yön &nbsp; Boşluk: el freni</small>`;
+    if (message && Math.random() < 0.01) message = "";
+  }
+
+  addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
-    document.body.appendChild(renderer.domElement);
+  });
 
-    // --- Post-Processing (Emissive Bloom) ---
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.6, 0.72);
-    composer.addPass(bloomPass);
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    render(dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
 
-    // --- Işıklar ---
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.85);
-    scene.add(hemiLight);
-
-    const sunLight = new THREE.DirectionalLight(0xffb478, 2.2);
-    sunLight.position.set(160, 120, -240);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
-    const sd = 170;
-    sunLight.shadow.camera.left = -sd;
-    sunLight.shadow.camera.right = sd;
-    sunLight.shadow.camera.top = sd;
-    sunLight.shadow.camera.bottom = -sd;
-    scene.add(sunLight);
-
-    // --- Prosedürel Dokular: Noise + Normal Map + Roughness Map ---
-    function createAsphaltTextures() {
-      const size = 256;
-      const cColor = document.createElement('canvas');
-      const cNormal = document.createElement('canvas');
-      const cRough = document.createElement('canvas');
-      cColor.width = cNormal.width = cRough.width = size;
-      cColor.height = cNormal.height = cRough.height = size;
-      const ctxC = cColor.getContext('2d');
-      const ctxN = cNormal.getContext('2d');
-      const ctxR = cRough.getContext('2d');
-
-      const imgC = ctxC.createImageData(size, size);
-      const imgN = ctxN.createImageData(size, size);
-      const imgR = ctxR.createImageData(size, size);
-
-      for (let i = 0; i < size * size; i++) {
-        const n = Math.random();
-        const shade = Math.floor(22 + n * 28);
-        const puddle = Math.sin(i * 0.0005) * Math.cos(i * 0.003) > 0.35 ? 1 : 0;
-        const idx = i * 4;
-
-        // Asfalt rengi (Procedural Noise)
-        imgC.data[idx] = shade;
-        imgC.data[idx + 1] = shade + 3;
-        imgC.data[idx + 2] = shade + 8;
-        imgC.data[idx + 3] = 255;
-
-        // Normal Map
-        imgN.data[idx] = Math.floor(110 + n * 35);
-        imgN.data[idx + 1] = Math.floor(110 + Math.random() * 35);
-        imgN.data[idx + 2] = 235;
-        imgN.data[idx + 3] = 255;
-
-        // Roughness Map (su birikintisi olan yerler parlak/düşük pürüzlülük)
-        const rVal = puddle ? 28 : Math.floor(140 + n * 95);
-        imgR.data[idx] = imgR.data[idx + 1] = imgR.data[idx + 2] = rVal;
-        imgR.data[idx + 3] = 255;
-      }
-
-      ctxC.putImageData(imgC, 0, 0);
-      ctxN.putImageData(imgN, 0, 0);
-      ctxR.putImageData(imgR, 0, 0);
-
-      const map = new THREE.CanvasTexture(cColor);
-      const normalMap = new THREE.CanvasTexture(cNormal);
-      const roughnessMap = new THREE.CanvasTexture(cRough);
-      [map, normalMap, roughnessMap].forEach((t) => {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(3, 40);
-      });
-      return { map, normalMap, roughnessMap };
-    }
-
-    const asphaltTex = createAsphaltTextures();
-
-    function createBuildingTexture() {
-      const c = document.createElement('canvas');
-      c.width = 256; c.height = 512;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 0, c.width, c.height);
-      for (let y = 12; y < c.height - 12; y += 22) {
-        for (let x = 10; x < c.width - 10; x += 24) {
-          if (Math.random() > 0.35) {
-            ctx.fillStyle = Math.random() > 0.45 ? '#fde047' : '#38bdf8';
-            ctx.fillRect(x, y, 14, 12);
-          }
-        }
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      return tex;
-    }
-    const buildingTex = createBuildingTexture();
-
-    // --- 1. PBR Materials & Fresnel Rim Light Shader ---
-    const pbrCarMat = new THREE.MeshStandardMaterial({
-      color: 0xef4444,
-      metalness: 0.88,
-      roughness: 0.16
-    });
-    const flatCarMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1120, metalness: 0.95, roughness: 0.08 });
-
-    // Fresnel rim light kabuğu
-    const fresnelMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: { color: { value: new THREE.Color(0x38bdf8) } },
-      vertexShader: `
-        varying vec3 vNormal;
-        varying vec3 vViewPos;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vViewPos = -mvPos.xyz;
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 color;
-        varying vec3 vNormal;
-        varying vec3 vViewPos;
-        void main() {
-          float rim = 1.0 - max(dot(normalize(vNormal), normalize(vViewPos)), 0.0);
-          float intensity = pow(rim, 2.8);
-          gl_FragColor = vec4(color, intensity * 0.75);
-        }
-      `
-    });
-
-    // --- Oyuncu Aracı ---
-    const player = new THREE.Group();
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.74, 4.8), pbrCarMat);
-    chassis.position.y = 0.75;
-    chassis.castShadow = true;
-
-    const rimShell = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.82, 4.88), fresnelMat);
-    rimShell.position.y = 0.75;
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 2.2), glassMat);
-    cabin.position.set(0, 1.38, -0.2);
-    cabin.castShadow = true;
-
-    // Ambient Occlusion (araç altı yumuşak gölge halkası)
-    const aoBlob = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 5.8),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false })
-    );
-    aoBlob.rotation.x = -Math.PI / 2;
-    aoBlob.position.y = 0.09;
-
-    // Neon alt ışık (Emissive bloom için)
-    const neonUnder = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.08, 4.2),
-      new THREE.MeshBasicMaterial({ color: 0x00f2ff })
-    );
-    neonUnder.position.y = 0.3;
-
-    // Farlar ve stop lambaları
-    const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-    const hlR = hlL.clone();
-    hlL.position.set(-0.78, 0.78, -2.42);
-    hlR.position.set(0.78, 0.78, -2.42);
-    const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.18, 0.14), new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
-    const tlR = tlL.clone();
-    tlL.position.set(-0.72, 0.82, 2.42);
-    tlR.position.set(0.72, 0.82, 2.42);
-
-    const wheels = [];
-    const wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.36, 16);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92 });
-    [[-1.18, 0.44, -1.45], [1.18, 0.44, -1.45], [-1.18, 0.44, 1.45], [1.18, 0.44, 1.45]].forEach(([x, y, z]) => {
-      const w = new THREE.Mesh(wheelGeo, wheelMat);
-      w.position.set(x, y, z);
-      w.castShadow = true;
-      wheels.push(w);
-      player.add(w);
-    });
-
-    const jetGroup = new THREE.Group();
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 1.9), pbrCarMat);
-    wings.position.set(0, 0.8, 0.15);
-    const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 1.1), pbrCarMat);
-    tailL.position.set(-0.85, 1.45, 2.1); tailL.rotation.z = 0.25;
-    const tailR = tailL.clone(); tailR.position.x = 0.85; tailR.rotation.z = -0.25;
-    jetGroup.add(wings, tailL, tailR);
-    jetGroup.visible = false;
-
-    player.add(chassis, rimShell, cabin, aoBlob, neonUnder, hlL, hlR, tlL, tlR, jetGroup);
-    player.position.set(0, 0, 40);
-    scene.add(player);
-
-    // --- 2. Ridged Fractal Terrain ---
-    const terrainGeo = new THREE.PlaneGeometry(720, 720, 96, 96);
-    terrainGeo.rotateX(-Math.PI / 2);
-    const tPos = terrainGeo.attributes.position;
-    for (let i = 0; i < tPos.count; i++) {
-      const x = tPos.getX(i), z = tPos.getZ(i);
-      const inCity = Math.abs(x) < 115 && Math.abs(z) < 260;
-      const inSea = x > 95;
-      if (inCity || inSea) tPos.setY(i, -0.5);
-      else {
-        const n = 1 - Math.abs(Math.sin(x * 0.025) * Math.cos(z * 0.025));
-        tPos.setY(i, Math.pow(n, 2.2) * 38 - 0.5);
-      }
-    }
-    terrainGeo.computeVertexNormals();
-    const terrain = new THREE.Mesh(
-      terrainGeo,
-      new THREE.MeshStandardMaterial({ color: 0x334139, roughness: 0.94, metalness: 0.05 })
-    );
-    terrain.receiveShadow = true;
-    scene.add(terrain);
-
-    // --- 5. Procedural City & Asfalt Yol ---
-    const cityGroup = new THREE.Group();
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(230, 560),
-      new THREE.MeshStandardMaterial({ color: 0x171d29, roughness: 0.9 })
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(-20, 0.02, 0);
-    ground.receiveShadow = true;
-    cityGroup.add(ground);
-
-    const roadMat = new THREE.MeshStandardMaterial({
-      map: asphaltTex.map,
-      normalMap: asphaltTex.normalMap,
-      roughnessMap: asphaltTex.roughnessMap,
-      metalness: 0.78,
-      roughness: 0.25
-    });
-    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(22, 560), roadMat);
-    mainRoad.rotation.x = -Math.PI / 2;
-    mainRoad.position.set(0, 0.05, 0);
-    mainRoad.receiveShadow = true;
-    cityGroup.add(mainRoad);
-
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
-    for (let z = -260; z <= 260; z += 18) {
-      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 7), lineMat);
-      dash.rotation.x = -Math.PI / 2;
-      dash.position.set(0, 0.07, z);
-      cityGroup.add(dash);
-    }
-
-    const bMatBase = new THREE.MeshStandardMaterial({
-      map: buildingTex,
-      emissive: 0x0f172a,
-      emissiveMap: buildingTex,
-      emissiveIntensity: 0.85,
-      roughness: 0.3,
-      metalness: 0.65
-    });
-
-    for (let z = -230; z <= 230; z += 26) {
-      if (Math.abs(z % 80) < 16) continue;
-      [-26, -54, -84, 28].forEach((sx) => {
-        const w = 13 + Math.random() * 8;
-        const d = 13 + Math.random() * 8;
-        const h = 15 + Math.random() * 54;
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMatBase);
-        b.position.set(sx + (Math.random() - 0.5) * 4, h / 2, z + (Math.random() - 0.5) * 4);
-        b.castShadow = true;
-        b.receiveShadow = true;
-        cityGroup.add(b);
-      });
-
-      [-13, 13].forEach((lx) => {
-        const pole = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.15, 0.18, 7.5, 6),
-          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8 })
-        );
-        pole.position.set(lx, 3.75, z);
-        const bulb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.36, 8, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffd580 })
-        );
-        bulb.position.set(lx, 7.6, z);
-        cityGroup.add(pole, bulb);
-      });
-    }
-
-    // Boğaz Köprüsü
-    const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(220, 1.8, 16),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.5 })
-    );
-    deck.position.set(170, 22, -40);
-    cityGroup.add(deck);
-    const towerMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.35 });
-    [115, 225].forEach((tx) => {
-      const t1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 68, 3.2), towerMat);
-      t1.position.set(tx, 34, -47);
-      const t2 = t1.clone(); t2.position.z = -33;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 16), towerMat);
-      bar.position.set(tx, 58, -40);
-      cityGroup.add(t1, t2, bar);
-    });
-    scene.add(cityGroup);
-
-    // --- 3. Procedural Foliage ---
-    const foliage = new THREE.Group();
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.85 });
-    for (let i = 0; i < 85; i++) {
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 3.2, 6), trunkMat);
-      trunk.position.y = 1.6;
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.7 + Math.random() * 0.7, 5, 7), leafMat);
-      crown.position.y = 4.8;
-      tree.add(trunk, crown);
-      tree.position.set(i % 2 === 0 ? 48 + Math.random() * 34 : -105 - Math.random() * 45, 0, (Math.random() - 0.5) * 480);
-      foliage.add(tree);
-    }
-    scene.add(foliage);
-
-    // --- 7. Ocean Wave Spectrum ---
-    const oceanGeo = new THREE.PlaneGeometry(520, 900, 56, 56);
-    oceanGeo.rotateX(-Math.PI / 2);
-    const ocean = new THREE.Mesh(
-      oceanGeo,
-      new THREE.MeshStandardMaterial({ color: 0x083e54, metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.9 })
-    );
-    ocean.position.set(345, -1.6, 0);
-    scene.add(ocean);
-
-    // --- 4. Particle Simulation (Egzoz Ateşi) ---
-    const pCount = 130;
-    const pGeo = new THREE.BufferGeometry();
-    const pArr = new Float32Array(pCount * 3);
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
-    const particles = new THREE.Points(
-      pGeo,
-      new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.65, transparent: true, opacity: 0.85 })
-    );
-    scene.add(particles);
-
-    // --- 17. Rain Particles (Yağmur) ---
-    const rainCount = 900;
-    const rainGeo = new THREE.BufferGeometry();
-    const rainPos = new Float32Array(rainCount * 3);
-    for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 140;
-      rainPos[i * 3 + 1] = Math.random() * 75;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 140;
-    }
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    const rain = new THREE.Points(
-      rainGeo,
-      new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.35, transparent: true, opacity: 0.7 })
-    );
-    scene.add(rain);
-
-    // --- 8. Ray-Marched Vapor ---
-    const vapor = new THREE.Mesh(
-      new THREE.ConeGeometry(2.8, 5.8, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
-    );
-    vapor.rotation.x = Math.PI / 2;
-    vapor.position.set(0, 0.9, 2.3);
-    player.add(vapor);
-
-    // --- 9. Volumetric Clouds ---
-    const clouds = new THREE.Group();
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffe4d1, transparent: true, opacity: 0.38, roughness: 1 });
-    for (let i = 0; i < 32; i++) {
-      const c = new THREE.Mesh(new THREE.SphereGeometry(9 + Math.random() * 11, 10, 8), cloudMat);
-      c.scale.set(2.1, 0.65, 1.35);
-      c.position.set((Math.random() - 0.5) * 460 + 60, 68 + Math.random() * 35, (Math.random() - 0.5) * 520);
-      clouds.add(c);
-    }
-    scene.add(clouds);
-
-    // --- 10. God Rays ---
-    const rays = new THREE.Group();
-    const rayMat = new THREE.MeshBasicMaterial({ color: 0xffd1a3, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
-    for (let i = 0; i < 8; i++) {
-      const r = new THREE.Mesh(new THREE.PlaneGeometry(18, 220), rayMat);
-      r.position.set(-80 + i * 32, 65, -200);
-      r.rotation.z = -0.32;
-      rays.add(r);
-    }
-    scene.add(rays);
-
-    // --- 11. Anamorphic Lens Flare ---
-    const flare = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 1.6),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65, depthWrite: false })
-    );
-    flare.position.set(120, 92, -235);
-    scene.add(flare);
-
-    // --- Trafik Araçları ---
-    const traffic = [];
-    const tColors = [0x38bdf8, 0xf8fafc, 0xfacc15, 0xa855f7, 0x22c55e];
-    for (let i = 0; i < 14; i++) {
-      const dir = i % 2 === 0 ? -1 : 1;
-      const laneX = dir === -1 ? -5 : 5;
-      const car = new THREE.Mesh(
-        new THREE.BoxGeometry(2.1, 1.25, 4.3),
-        new THREE.MeshStandardMaterial({ color: tColors[i % tColors.length], metalness: 0.65, roughness: 0.3 })
-      );
-      car.position.set(laneX, 0.72, -240 + i * 36);
-      car.castShadow = true;
-      scene.add(car);
-      traffic.push({ mesh: car, dir, speed: 0.35 + Math.random() * 0.25 });
-    }
-
-    // --- Kontroller ---
-    const keys = {};
-    let isJet = false, camMode = 0, speed = 0, yaw = 0, pIdx = 0, time = 0;
-    const modeVal = document.getElementById('modeVal');
-    const modeBtn = document.getElementById('modeBtn');
-    const speedVal = document.getElementById('speedVal');
-    const zoneVal = document.getElementById('zoneVal');
-    const posVal = document.getElementById('posVal');
-    const speedOverlay = document.getElementById('speedOverlay');
-
-    function toggleMode() {
-      isJet = !isJet;
-      jetGroup.visible = isJet;
-      modeVal.textContent = isJet ? 'Jet' : 'Araba';
-      modeBtn.textContent = isJet ? "Araba'ya Geç (F)" : "Jet'e Geç (F)";
-    }
-    modeBtn.onclick = toggleMode;
-    document.getElementById('camBtn').onclick = () => { camMode = (camMode + 1) % 2; };
-
-    addEventListener('keydown', (e) => {
-      keys[e.code] = true;
-      if (e.code === 'KeyF') toggleMode();
-      if (e.code === 'KeyC') camMode = (camMode + 1) % 2;
-    });
-    addEventListener('keyup', (e) => { keys[e.code] = false; });
-
-    const chk = (id) => document.getElementById(id).checked;
-
-    // --- Ana Döngü ---
-    function animate() {
-      requestAnimationFrame(animate);
-      time += 0.016;
-
-      // İlk 11 efekt
-      const pbrOn = chk('t1');
-      chassis.material = pbrOn ? pbrCarMat : flatCarMat;
-      wings.material = pbrOn ? pbrCarMat : flatCarMat;
-      terrain.visible = chk('t2');
-      foliage.visible = chk('t3');
-      particles.visible = chk('t4');
-      cityGroup.visible = chk('t5');
-      roadMat.metalness = chk('t6') ? 0.78 : 0.05;
-      ocean.visible = chk('t7');
-      vapor.visible = chk('t8') && (isJet || Math.abs(speed) > 0.75);
-      clouds.visible = chk('t9');
-      rays.visible = chk('t10');
-      flare.visible = chk('t11');
-
-      // Yeni 11 efekt
-      roadMat.map = chk('n1') ? asphaltTex.map : null;
-      roadMat.normalMap = chk('n2') ? asphaltTex.normalMap : null;
-      roadMat.roughnessMap = chk('n3') ? asphaltTex.roughnessMap : null;
-      roadMat.needsUpdate = true;
-      aoBlob.visible = chk('n4') && !isJet;
-      sunLight.castShadow = chk('n5');
-      rain.visible = chk('n6');
-      rimShell.visible = chk('n8');
-      scene.fog = chk('n9') ? fog : null;
-      bloomPass.enabled = chk('n10');
-      renderer.toneMapping = chk('n11') ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-
-      // Motion blur (hız arttıkça FOV ve kenar bulanıklığı/vinyet efekti)
-      const absSpd = Math.abs(speed);
-      if (chk('n7')) {
-        const targetFov = 65 + Math.min(absSpd * 18, 26);
-        camera.fov += (targetFov - camera.fov) * 0.1;
-        camera.updateProjectionMatrix();
-        speedOverlay.style.opacity = Math.min(absSpd / 1.8, 0.9);
-      } else {
-        camera.fov = 65;
-        camera.updateProjectionMatrix();
-        speedOverlay.style.opacity = 0;
-      }
-
-      // Dalgalar
-      if (ocean.visible) {
-        const op = oceanGeo.attributes.position;
-        for (let i = 0; i < op.count; i++) {
-          op.setY(i, Math.sin(op.getX(i) * 0.04 + time * 2.1) * 0.85 + Math.cos(op.getZ(i) * 0.035 + time * 1.5) * 0.75);
-        }
-        op.needsUpdate = true;
-      }
-
-      // Hareket
-      const boost = keys['Space'] ? 1.9 : 1.0;
-      const accel = (isJet ? 0.055 : 0.04) * boost;
-      const maxSpeed = (isJet ? 2.2 : 1.2) * boost;
-      if (keys['KeyW'] || keys['ArrowUp']) speed = Math.min(speed + accel, maxSpeed);
-      else if (keys['KeyS'] || keys['ArrowDown']) speed = Math.max(speed - accel, -0.45);
-      else speed *= 0.96;
-
-      const drift = keys['ShiftLeft'] || keys['ShiftRight'];
-      const turnSpeed = (drift ? 0.055 : 0.032) * (absSpd > 0.05 || isJet ? 1 : 0.3);
-      if (keys['KeyA'] || keys['ArrowLeft']) yaw += turnSpeed;
-      if (keys['KeyD'] || keys['ArrowRight']) yaw -= turnSpeed;
-
-      player.rotation.y = yaw;
-      player.position.x -= Math.sin(yaw) * speed;
-      player.position.z -= Math.cos(yaw) * speed;
-      wheels.forEach((w) => { w.rotation.x -= speed * 0.45; });
-
-      if (isJet) {
-        const targetY = drift ? 10 : 28;
-        player.position.y += (targetY - player.position.y) * 0.05;
-        player.rotation.z += ((keys['KeyA'] ? 0.35 : keys['KeyD'] ? -0.35 : 0) - player.rotation.z) * 0.1;
-      } else {
-        player.position.y += (0 - player.position.y) * 0.14;
-        player.rotation.z *= 0.85;
-      }
-
-      // Yağmur güncelleme (oyuncuyu takip eder)
-      if (rain.visible) {
-        const rp = rainGeo.attributes.position.array;
-        for (let i = 0; i < rainCount; i++) {
-          rp[i * 3 + 1] -= 1.25;
-          if (rp[i * 3 + 1] < 0) {
-            rp[i * 3] = player.position.x + (Math.random() - 0.5) * 140;
-            rp[i * 3 + 1] = 75;
-            rp[i * 3 + 2] = player.position.z + (Math.random() - 0.5) * 140;
-          }
-        }
-        rainGeo.attributes.position.needsUpdate = true;
-      }
-
-      // Egzoz partikülleri
-      const arr = pGeo.attributes.position.array;
-      arr[pIdx * 3] = player.position.x + Math.sin(yaw) * 2.6;
-      arr[pIdx * 3 + 1] = player.position.y + 0.7;
-      arr[pIdx * 3 + 2] = player.position.z + Math.cos(yaw) * 2.6;
-      pIdx = (pIdx + 1) % pCount;
-      pGeo.attributes.position.needsUpdate = true;
-
-      // Trafik
-      traffic.forEach((t) => {
-        t.mesh.position.z += t.dir * t.speed;
-        if (t.mesh.position.z > 270) t.mesh.position.z = -270;
-        if (t.mesh.position.z < -270) t.mesh.position.z = 270;
-      });
-
-      // Kamera
-      const dist = camMode === 0 ? (isJet ? 17 : 13.5) : 7.5;
-      const height = camMode === 0 ? (isJet ? 6.5 : 5.2) : 2.8;
-      const desiredCam = new THREE.Vector3(
-        player.position.x + Math.sin(yaw) * dist,
-        player.position.y + height,
-        player.position.z + Math.cos(yaw) * dist
-      );
-      camera.position.lerp(desiredCam, 0.14);
-      camera.lookAt(player.position.x, player.position.y + 1.4, player.position.z);
-
-      // HUD
-      speedVal.textContent = `${Math.round(absSpd * 165)} km/s`;
-      posVal.textContent = `${Math.round(player.position.x)}, ${Math.round(player.position.z)}`;
-      if (player.position.x > 85) zoneVal.textContent = 'Boğaz Köprüsü / Deniz';
-      else if (player.position.x < -18) zoneVal.textContent = 'Şehir Sokakları';
-      else zoneVal.textContent = 'Sahil Yolu';
-
-      if (chk('n10')) composer.render();
-      else renderer.render(scene, camera);
-    }
-
-    addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-      composer.setSize(innerWidth, innerHeight);
-    });
-
-    animate();
-  </script>
+async function start() {
+  const msg = document.getElementById("msg");
+  msg.style.display = "flex";
+  msg.textContent = "Osmangazi haritası yükleniyor...";
+  try {
+    OSM = await loadMap();
+    msg.style.display = "none";
+    main();
+  } catch (e) {
+    msg.style.display = "flex";
+    msg.textContent = "Hata: " + e.message + " (Sayfayı yenileyip tekrar deneyin.)";
+  }
+}
+start();
+</script>
 </body>
 </html>
