@@ -2,971 +2,691 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Osmangazi Mahallesi - Darıca 3D Sürüş ve Arazi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAVA HÂKİMİYETİ 3D — Direkt Uçuş</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
-  #hud { position: absolute; top: 10px; left: 10px; color: #fff; background: rgba(0,0,0,.62);
-         padding: 10px 14px; border-radius: 8px; font-size: 14px; line-height: 1.5; pointer-events: none; max-width: 440px; }
-  #map { position: absolute; right: 10px; bottom: 10px; width: 200px; height: 200px;
-         border: 2px solid #fff; border-radius: 8px; background: #222; }
-  #msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
-         color: #fff; font-size: 18px; text-align: center; padding: 20px; background: #111; }
-  #touch { position: absolute; left: 10px; bottom: 16px; display: none; gap: 8px; }
-  #touch button { width: 58px; height: 58px; font-size: 22px; border: 0; border-radius: 50%;
-                  background: rgba(255,255,255,.65); touch-action: none; user-select: none; -webkit-user-select: none; }
-  @media (pointer: coarse) { #touch { display: flex; } #map { width: 130px; height: 130px; top: 10px; bottom: auto; } }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #020806; color: #39ff14;
+    font-family: 'Courier New', Courier, monospace;
+  }
+  canvas#gameCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  #hudTopBar {
+    position: fixed; top: 10px; right: 12px; z-index: 20;
+    display: flex; gap: 8px;
+  }
+  .btnHud {
+    background: rgba(2, 20, 12, 0.8);
+    border: 1px solid #39ff14;
+    color: #39ff14;
+    padding: 6px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+  }
+  .btnHud:hover { background: #39ff14; color: #020806; }
+
+  #radioBox {
+    position: fixed; bottom: 14px; left: 14px; z-index: 15;
+    width: 340px; max-height: 150px; overflow: hidden;
+    background: rgba(0, 16, 10, 0.65);
+    border-left: 3px solid #39ff14;
+    padding: 8px 10px;
+    font-size: 11px; line-height: 1.45;
+    pointer-events: none;
+  }
+  #radioBox .title {
+    color: #9eff8f; font-weight: bold; margin-bottom: 4px;
+    border-bottom: 1px solid rgba(57,255,20,0.3); padding-bottom: 2px;
+  }
+  .radioLine { margin-bottom: 2px; }
+  .radioLine.alert { color: #ff4e4e; font-weight: bold; }
+  .radioLine.warn { color: #ffd447; }
+
+  #glossaryPanel {
+    position: fixed; top: 48px; right: 12px; z-index: 30;
+    width: 330px; max-height: 82vh; overflow-y: auto;
+    background: rgba(2, 18, 12, 0.94);
+    border: 1px solid #39ff14;
+    padding: 12px;
+    font-size: 11.5px; line-height: 1.45;
+    display: none;
+  }
+  #glossaryPanel h3 {
+    font-size: 13px; margin-bottom: 8px;
+    border-bottom: 1px solid #39ff14; padding-bottom: 4px;
+    color: #9eff8f;
+  }
+  .termRow { margin-bottom: 6px; }
+  .termRow b { color: #ffd447; }
+
+  #controlsHint {
+    position: fixed; bottom: 14px; right: 14px; z-index: 15;
+    background: rgba(0, 16, 10, 0.65);
+    border: 1px solid rgba(57,255,20,0.4);
+    padding: 7px 10px; font-size: 11px; line-height: 1.5;
+    pointer-events: none; text-align: right;
+  }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 </head>
 <body>
-<div id="hud"></div>
-<canvas id="map" width="400" height="400"></canvas>
-<div id="touch">
-  <button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button>
-  <button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="hudTopBar">
+  <button class="btnHud" id="btnVoice">SES [V]: AÇIK</button>
+  <button class="btnHud" id="btnGlossary">TERİMLER [H]</button>
+  <button class="btnHud" id="btnCam">KAMERA [C]</button>
 </div>
-<div id="msg"></div>
+
+<div id="radioBox">
+  <div class="title">UHF TELSİZ AKIŞI — 254.0 MHz</div>
+  <div id="radioLog"></div>
+</div>
+
+<div id="controlsHint">
+  <b>W/S</b> Pitch | <b>A/D</b> Roll | <b>Q/E</b> Yaw<br>
+  <b>SHIFT</b> Afterburner | <b>SPACE</b> 20mm Top<br>
+  <b>F / 2</b> FOX-2 (IR) | <b>3</b> FOX-3 (Radar) | <b>X</b> Chaff/Flare
+</div>
+
+<div id="glossaryPanel">
+  <h3>HAVACILIK TERİMLERİ (BREVITY CODES)</h3>
+  <div class="termRow"><b>SCRAMBLE:</b> Acil kalkış ve önleme alarmı.</div>
+  <div class="termRow"><b>CAP:</b> Hava sahası devriyesi (Combat Air Patrol).</div>
+  <div class="termRow"><b>BOGEY:</b> Kimliği henüz belirlenmemiş hava unsuru.</div>
+  <div class="termRow"><b>BANDIT:</b> Düşman olduğu teyit edilmiş uçak.</div>
+  <div class="termRow"><b>BVR:</b> Görüş ötesi mesafeden radarla angajman.</div>
+  <div class="termRow"><b>WVR / DOGFIGHT:</b> Görsel menzilde yakın it dalaşı.</div>
+  <div class="termRow"><b>FOX-2:</b> Isı güdümlü (IR) füze atış anonsu.</div>
+  <div class="termRow"><b>FOX-3:</b> Aktif radar güdümlü füze atış anonsu.</div>
+  <div class="termRow"><b>SPLASH:</b> Hedefin düşürüldüğünün teyidi.</div>
+  <div class="termRow"><b>BINGO FUEL:</b> Üsse dönüş için minimum yakıt sınırı.</div>
+  <div class="termRow"><b>WINCHESTER:</b> Tüm mühimmatın tükendiği anonsu.</div>
+  <div class="termRow"><b>RWR:</b> Radar Uyarı Alıcısı (kilitlenme ikazı).</div>
+  <div class="termRow"><b>CHAFF / FLARE:</b> Radar ve ısı güdümlü füze şaşırtıcıları.</div>
+  <div class="termRow"><b>RTB:</b> Üsse dönüş (Return to Base).</div>
+</div>
 
 <script>
-// Osmangazi Mahallesi - Darıca: Yerleşik mahalle ağı + isteğe bağlı OSM / çevrimdışı yedek
-const SERVERS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter"
-];
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const radioLog = document.getElementById('radioLog');
+  const glossaryPanel = document.getElementById('glossaryPanel');
+  const btnVoice = document.getElementById('btnVoice');
+  const btnGlossary = document.getElementById('btnGlossary');
+  const btnCam = document.getElementById('btnCam');
 
-function buildProceduralOsmangazi() {
-  const roads = [
-    { t: "primary", p: [[-260, 140], [-140, 85], [-20, 20], [100, -35], [220, -90], [320, -135]] },
-    { t: "secondary", p: [[-180, -220], [-90, -110], [-20, 20], [55, 145], [130, 260]] },
-    { t: "secondary", p: [[-240, -40], [-110, -25], [25, -10], [160, 5], [290, 20]] },
-    { t: "tertiary", p: [[-140, 85], [-125, -5], [-110, -25], [-95, -135]] },
-    { t: "tertiary", p: [[55, 145], [75, 45], [95, -35], [115, -145]] },
-    { t: "residential", p: [[-210, 190], [-120, 155], [-30, 120], [60, 85]] },
-    { t: "residential", p: [[-190, -160], [-100, -145], [-10, -130], [80, -115]] },
-    { t: "residential", p: [[-50, 210], [-35, 110], [-20, 20], [-5, -75], [10, -170]] },
-    { t: "residential", p: [[140, 190], [150, 95], [160, 5], [170, -85], [180, -175]] },
-    { t: "service", p: [[-75, 55], [-35, 38], [10, 18], [45, 2]] }
-  ];
-
-  const buildings = [];
-  const blocks = [
-    [-165, 125, 34, 24, 12], [-95, 115, 28, 22, 9], [-15, 95, 36, 26, 15],
-    [95, 95, 32, 24, 12], [185, 85, 34, 26, 18], [-160, -75, 32, 24, 9],
-    [-65, -70, 30, 22, 12], [35, -75, 36, 24, 15], [125, -70, 32, 24, 9],
-    [-145, -185, 34, 24, 12], [-45, -185, 32, 22, 9], [65, -185, 34, 24, 15],
-    [155, -185, 30, 22, 9], [-85, 175, 32, 22, 12], [25, 175, 34, 24, 15]
-  ];
-
-  for (const [cx, cz, w, d, h] of blocks) {
-    buildings.push({
-      h,
-      p: [
-        [cx - w * 0.5, cz - d * 0.5],
-        [cx + w * 0.5, cz - d * 0.5],
-        [cx + w * 0.5, cz + d * 0.5],
-        [cx - w * 0.5, cz + d * 0.5],
-        [cx - w * 0.5, cz - d * 0.5]
-      ]
-    });
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
   }
+  window.addEventListener('resize', resize);
+  resize();
 
-  return { roads, buildings, approximate: false, sourceLabel: "Yerel Osmangazi Ağı" };
-}
+  // Prosedürel Normal Map / Yüzey Dokusu (Offscreen Canvas)
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = 128; normCanvas.height = 128;
+  const nCtx = normCanvas.getContext('2d');
+  const imgData = nCtx.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const i = (y * 128 + x) * 4;
+      const nx = Math.sin(x * 0.25) * 40 + 128;
+      const ny = Math.cos(y * 0.25) * 40 + 128;
+      imgData.data[i] = nx;
+      imgData.data[i + 1] = ny;
+      imgData.data[i + 2] = 220;
+      imgData.data[i + 3] = 26;
+    }
+  }
+  nCtx.putImageData(imgData, 0, 0);
+  const normalPattern = ctx.createPattern(normCanvas, 'repeat');
 
-function parseHeight(tags) {
-  const h = parseFloat(tags.height);
-  if (h > 0) return h;
-  const levels = parseFloat(tags["building:levels"]);
-  return levels > 0 ? levels * 3 : 9;
-}
+  // Ses Sistemi (Web Audio + SpeechSynthesis)
+  let audioCtx = null;
+  let voiceEnabled = true;
+  let audioUnlocked = false;
 
-async function overpass(query) {
-  let lastError;
-  for (const url of SERVERS) {
+  function unlockAudio() {
+    if (audioUnlocked) return;
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(7000)
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return (await res.json()).elements;
-    } catch (e) { lastError = e; }
-  }
-  throw lastError;
-}
-
-async function loadMap() {
-  try {
-    const district = '[out:json][timeout:25];area["name"="Darıca"]["boundary"="administrative"]->.d;';
-    const rels = await overpass(district +
-      'relation(area.d)["name"~"^Osmangazi"]["boundary"="administrative"];out tags;');
-    let filter, approximate = false;
-    if (rels.length) {
-      filter = `rel(${rels[0].id});map_to_area->.m;(way(area.m)["highway"];way(area.m)["building"];);`;
-    } else {
-      const nodes = await overpass(district + 'node(area.d)["place"]["name"~"^Osmangazi"];out;');
-      if (!nodes.length) throw new Error("OSM nodu bulunamadı");
-      const around = `(around:600,${nodes[0].lat},${nodes[0].lon})`;
-      filter = `(way${around}["highway"];way${around}["building"];);`;
-      approximate = true;
-    }
-    const ways = (await overpass("[out:json][timeout:25];" + filter + "out geom;"))
-      .filter(w => w.geometry);
-    if (!ways.length) throw new Error("OSM boş");
-
-    let lat0 = 0, lon0 = 0, n = 0;
-    for (const w of ways) for (const g of w.geometry) { lat0 += g.lat; lon0 += g.lon; n++; }
-    lat0 /= n; lon0 /= n;
-    const mLon = 111320 * Math.cos(lat0 * Math.PI / 180);
-    const toXZ = g => [(g.lon - lon0) * mLon, -(g.lat - lat0) * 110574];
-
-    const data = { roads: [], buildings: [], approximate, sourceLabel: approximate ? "OSM ~600m" : "Canlı OSM" };
-    for (const w of ways) {
-      const p = w.geometry.map(toXZ);
-      if (w.tags.highway) data.roads.push({ t: w.tags.highway, p });
-      else if (w.tags.building && p.length >= 3) data.buildings.push({ h: parseHeight(w.tags), p });
-    }
-    if (!data.roads.length) throw new Error("Yol bulunamadı");
-    return data;
-  } catch (_) {
-    return buildProceduralOsmangazi();
-  }
-}
-
-const ROAD_WIDTH = {
-  motorway: 14, trunk: 12, primary: 11, secondary: 10, tertiary: 9,
-  unclassified: 8, residential: 7.5, living_street: 6.5, service: 5.5,
-  track: 4, road: 7.5
-};
-const NON_DRIVE = new Set(["footway", "path", "steps", "cycleway", "pedestrian", "bridleway", "corridor"]);
-
-function main(OSM) {
-  const col = c => new THREE.Color(c).convertSRGBToLinear();
-
-  // Blender Principled BSDF karşılığı PBR malzeme yardımcısı
-  function pbr(o) {
-    return new THREE.MeshStandardMaterial(Object.assign({
-      roughness: 0.85,
-      metalness: 0.0,
-      aoMapIntensity: 1.0,
-      normalScale: new THREE.Vector2(1, 1)
-    }, o));
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !audioCtx) audioCtx = new AC();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      audioUnlocked = true;
+    } catch (e) {}
   }
 
-  // ---------- Sahne & Shadow Map ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.setSize(innerWidth, innerHeight);
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.94;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  document.body.prepend(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.25, 3400);
-
-  // Ambient Occlusion + Gökyüzü/Zemin çevresel ışık
-  scene.add(new THREE.HemisphereLight(col(0xc8defc), col(0x5a4c3a), 0.75));
-  const sun = new THREE.DirectionalLight(col(0xfff1d6), 1.65);
-  sun.position.set(85, 130, 65);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 380 });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
-
-  // ---------- Atmospheric Scattering & Aerial Perspective ----------
-  const sunDir = sun.position.clone().normalize();
-  const horizonCol = col(0xc8dced);
-  const zenithCol = col(0x2f6ec4);
-  const scatterCol = col(0xeef5fc);
-
-  const skyGeo = new THREE.SphereGeometry(2200, 32, 16);
-  const skyColors = [];
-  for (let i = 0; i < skyGeo.attributes.position.count; i++) {
-    const vx = skyGeo.attributes.position.getX(i);
-    const vy = skyGeo.attributes.position.getY(i);
-    const vz = skyGeo.attributes.position.getZ(i);
-    const dir = new THREE.Vector3(vx, vy, vz).normalize();
-    const hFactor = Math.pow(Math.max(0, dir.y), 0.55);
-    const mie = Math.pow(Math.max(0, dir.dot(sunDir)), 8.0) * 0.35;
-    const base = horizonCol.clone().lerp(zenithCol, hFactor).lerp(scatterCol, mie);
-    skyColors.push(base.r, base.g, base.b);
-  }
-  skyGeo.setAttribute("color", new THREE.Float32BufferAttribute(skyColors, 3));
-  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }));
-  scene.add(sky);
-
-  const aerialFog = new THREE.FogExp2(0xc8dced, 0.0011);
-  scene.fog = aerialFog;
-
-  const envScene = new THREE.Scene();
-  envScene.add(sky.clone());
-  const envMap = new THREE.PMREMGenerator(renderer).fromScene(envScene, 0, 1, 2500).texture;
-
-  // ---------- Kodla Üretilen Renk, Normal Map, AO ve Displacement Dokuları ----------
-  function makeCanvasTexture(size, draw, rx = 1, ry = 1, isColor = true) {
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
-    draw(c.getContext("2d"), size);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rx, ry);
-    t.anisotropy = 8;
-    if (isColor) t.encoding = THREE.sRGBEncoding;
-    return t;
+  function playTone(freq, dur = 0.12, type = 'sawtooth', vol = 0.06) {
+    try {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
   }
 
-  function heightToNormalTexture(heightCanvas, strength = 2.0, rx = 1, ry = 1) {
-    const s = heightCanvas.width;
-    const ctx = heightCanvas.getContext("2d");
-    const src = ctx.getImageData(0, 0, s, s).data;
-    const outCanvas = document.createElement("canvas");
-    outCanvas.width = outCanvas.height = s;
-    const outCtx = outCanvas.getContext("2d");
-    const dst = outCtx.createImageData(s, s);
+  function speakRadio(text, level = 'normal') {
+    const line = document.createElement('div');
+    line.className = 'radioLine' + (level === 'alert' ? ' alert' : level === 'warn' ? ' warn' : '');
+    line.textContent = '> ' + text;
+    radioLog.appendChild(line);
+    while (radioLog.children.length > 6) radioLog.removeChild(radioLog.firstChild);
 
-    const hAt = (x, y) => {
-      const xx = ((x % s) + s) % s;
-      const yy = ((y % s) + s) % s;
-      return src[(yy * s + xx) * 4] / 255;
-    };
-
-    for (let y = 0; y < s; y++) {
-      for (let x = 0; x < s; x++) {
-        const dX = (hAt(x + 1, y) - hAt(x - 1, y)) * strength;
-        const dY = (hAt(x, y + 1) - hAt(x, y - 1)) * strength;
-        const n = new THREE.Vector3(-dX, -dY, 1.0).normalize();
-        const idx = (y * s + x) * 4;
-        dst.data[idx]     = Math.round((n.x * 0.5 + 0.5) * 255);
-        dst.data[idx + 1] = Math.round((n.y * 0.5 + 0.5) * 255);
-        dst.data[idx + 2] = Math.round((n.z * 0.5 + 0.5) * 255);
-        dst.data[idx + 3] = 255;
+    if (!voiceEnabled) return;
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'tr-TR';
+        u.rate = 1.08;
+        u.pitch = 0.95;
+        window.speechSynthesis.speak(u);
       }
-    }
-    outCtx.putImageData(dst, 0, 0);
-    const t = new THREE.CanvasTexture(outCanvas);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rx, ry);
-    t.anisotropy = 8;
-    return t;
+    } catch (e) {}
   }
 
-  function noise(g, s, base, count, alpha) {
-    g.fillStyle = base;
-    g.fillRect(0, 0, s, s);
-    for (let i = 0; i < count; i++) {
-      g.fillStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},${Math.random() * alpha})`;
-      g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
-    }
-  }
-
-  // Engebeli Topografya (Terrain / Heightmap / Ridge / Valley / Crest / Dip / Slope)
-  function rawTerrainHeight(x, z) {
-    const ridge = Math.sin(x * 0.0085 + z * 0.005) * 3.6;
-    const valley = Math.cos(x * 0.005 - z * 0.009) * 2.8;
-    const crestDip = Math.sin(Math.hypot(x * 0.007, z * 0.007)) * 2.1;
-    const micro = (Math.sin(x * 0.045) * Math.cos(z * 0.045)) * 0.35;
-    return ridge + valley + crestDip + micro;
-  }
-
-  const grassDispCanvas = document.createElement("canvas");
-  grassDispCanvas.width = grassDispCanvas.height = 128;
-  noise(grassDispCanvas.getContext("2d"), 128, "#777777", 4500, 0.45);
-  const grassDisp = new THREE.CanvasTexture(grassDispCanvas);
-  grassDisp.wrapS = grassDisp.wrapT = THREE.RepeatWrapping;
-  grassDisp.repeat.set(420, 420);
-  const grassNormal = heightToNormalTexture(grassDispCanvas, 2.2, 420, 420);
-  const grassAO = makeCanvasTexture(128, (g, s) => noise(g, s, "#e6e6e6", 3500, 0.25), 420, 420, false);
-  const grass = makeCanvasTexture(256, (g, s) => noise(g, s, "#5d7845", 12000, 0.18), 420, 420, true);
-
-  const asphaltDispCanvas = document.createElement("canvas");
-  asphaltDispCanvas.width = asphaltDispCanvas.height = 128;
-  noise(asphaltDispCanvas.getContext("2d"), 128, "#808080", 5000, 0.35);
-  const asphaltNormal = heightToNormalTexture(asphaltDispCanvas, 1.4, 1, 1);
-  const asphaltAO = makeCanvasTexture(128, (g, s) => noise(g, s, "#e2e2e2", 2200, 0.16), 1, 1, false);
-  const asphalt = makeCanvasTexture(256, (g, s) => noise(g, s, "#3d4045", 9000, 0.16), 1, 1, true);
-
-  const marked = makeCanvasTexture(256, (g, s) => {
-    noise(g, s, "#3d4045", 9000, 0.16);
-    g.fillStyle = "#e6e6dc";
-    g.fillRect(10, 0, 5, s);
-    g.fillRect(s - 15, 0, 5, s);
-    g.fillRect(s * 0.5 - 3, 0, 6, s * 0.36);
-  }, 1, 1, true);
-
-  const pavingDispCanvas = document.createElement("canvas");
-  pavingDispCanvas.width = pavingDispCanvas.height = 128;
-  {
-    const g = pavingDispCanvas.getContext("2d");
-    noise(g, 128, "#9e9e9e", 1500, 0.15);
-    g.fillStyle = "#222222";
-    for (let i = 0; i < 128; i += 16) { g.fillRect(i, 0, 2, 128); g.fillRect(0, i, 128, 2); }
-  }
-  const pavingNormal = heightToNormalTexture(pavingDispCanvas, 2.4, 1, 1);
-  const pavingAO = makeCanvasTexture(128, (g, s) => {
-    noise(g, s, "#efefef", 800, 0.12);
-    g.fillStyle = "rgba(0,0,0,0.4)";
-    for (let i = 0; i < s; i += 16) { g.fillRect(i, 0, 3, s); g.fillRect(0, i, s, 3); }
-  }, 1, 1, false);
-  const paving = makeCanvasTexture(128, (g, s) => {
-    noise(g, s, "#a8a39a", 1500, 0.15);
-    g.fillStyle = "rgba(0,0,0,.22)";
-    for (let i = 0; i < s; i += 16) { g.fillRect(i, 0, 1, s); g.fillRect(0, i, s, 1); }
-  }, 1, 1, true);
-
-  const facadeDispCanvas = document.createElement("canvas");
-  facadeDispCanvas.width = facadeDispCanvas.height = 128;
-  {
-    const g = facadeDispCanvas.getContext("2d");
-    g.fillStyle = "#888888"; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#404040"; g.fillRect(28, 30, 72, 70);
-    g.fillStyle = "#cccccc"; g.fillRect(20, 94, 88, 6);
-  }
-  const facadeNormal = heightToNormalTexture(facadeDispCanvas, 2.4, 1 / 3, -1 / 3);
-  facadeNormal.offset.set(0, 1 / 3);
-
-  const facade = makeCanvasTexture(128, (g, s) => {
-    noise(g, s, "#f2efe8", 500, 0.08);
-    g.fillStyle = "#cfc9bd"; g.fillRect(0, 0, s, 7);
-    g.fillStyle = "#fff"; g.fillRect(28, 30, 72, 70);
-    const gr = g.createLinearGradient(28, 30, 100, 100);
-    gr.addColorStop(0, "#8fb3cc"); gr.addColorStop(1, "#1d2a37");
-    g.fillStyle = gr; g.fillRect(33, 35, 62, 60);
-    g.fillStyle = "#fff"; g.fillRect(62, 35, 4, 60);
-    g.fillStyle = "#555"; g.fillRect(20, 94, 88, 4); g.fillRect(20, 118, 88, 5);
-    for (let x = 20; x < 108; x += 8) g.fillRect(x, 94, 2, 26);
-  }, 1 / 3, -1 / 3, true);
-  facade.offset.set(0, 1 / 3);
-
-  const tilesDispCanvas = document.createElement("canvas");
-  tilesDispCanvas.width = tilesDispCanvas.height = 64;
-  {
-    const g = tilesDispCanvas.getContext("2d");
-    g.fillStyle = "#999999"; g.fillRect(0, 0, 64, 64);
-    g.fillStyle = "#2d2d2d";
-    for (let y = 0; y < 64; y += 16) {
-      g.fillRect(0, y, 64, 3);
-      for (let x = (y % 32) / 2; x < 64; x += 16) g.fillRect(x, y, 2, 16);
-    }
-  }
-  const tilesNormal = heightToNormalTexture(tilesDispCanvas, 2.6, 1, 1);
-  const tiles = makeCanvasTexture(64, (g, s) => {
-    noise(g, s, "#a94f35", 400, 0.2);
-    g.fillStyle = "rgba(0,0,0,.35)";
-    for (let y = 0; y < s; y += 16) {
-      g.fillRect(0, y, s, 3);
-      for (let x = (y % 32) / 2; x < s; x += 16) g.fillRect(x, y, 2, 16);
-    }
-  }, 1, 1, true);
-
-  // ---------- Kesintisiz Yol Omurgası ve Arazi Kotu ----------
-  const roadSplines = [];
-  const segs = [];
-  const roadPoints = [];
-
-  for (const r of OSM.roads) {
-    if (NON_DRIVE.has(r.t) || !r.p || r.p.length < 2) continue;
-    const hw = (ROAD_WIDTH[r.t] || 6) * 0.5;
-    const pts3 = r.p.map(([px, pz]) => new THREE.Vector3(px, rawTerrainHeight(px, pz), pz));
-    const curve = new THREE.CatmullRomCurve3(pts3, false, "catmullrom", 0.35);
-    const totalLen = curve.getLength();
-    const steps = Math.max(8, Math.min(90, Math.ceil(totalLen / 7)));
-    const sampled = curve.getSpacedPoints(steps);
-    roadSplines.push({ curve, hw, totalLen, sampled, type: r.t });
-
-    for (let i = 0; i < sampled.length; i++) {
-      roadPoints.push([sampled[i].x, sampled[i].z]);
-      if (i < sampled.length - 1) {
-        segs.push([sampled[i].x, sampled[i].z, sampled[i + 1].x, sampled[i + 1].z, hw]);
-      }
-    }
-  }
-
-  function roadElevationAt(x, z) {
-    let bestY = null;
-    let bestDist = Infinity;
-    for (const sp of roadSplines) {
-      const spPts = sp.sampled;
-      for (let i = 0; i < spPts.length - 1; i++) {
-        const ax = spPts[i].x, az = spPts[i].z, ay = spPts[i].y;
-        const bx = spPts[i + 1].x, bz = spPts[i + 1].z, by = spPts[i + 1].y;
-        const dx = bx - ax, dz = bz - az;
-        const lenSq = dx * dx + dz * dz;
-        if (lenSq < 1e-5) continue;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lenSq));
-        const px = ax + t * dx, pz = az + t * dz;
-        const dist = Math.hypot(x - px, z - pz);
-        const influence = sp.hw + 9.0;
-        if (dist < influence && dist < bestDist) {
-          bestDist = dist;
-          const roadY = ay + t * (by - ay);
-          const rawY = rawTerrainHeight(x, z);
-          const blend = dist <= sp.hw + 1.5 ? 1 : 1 - (dist - (sp.hw + 1.5)) / (influence - (sp.hw + 1.5));
-          const smooth = blend * blend * (3 - 2 * blend);
-          bestY = rawY + (roadY - rawY) * smooth;
-        }
-      }
-    }
-    return bestY !== null ? bestY : rawTerrainHeight(x, z);
-  }
-
-  function getSurfaceInfo(x, z) {
-    let onAsphalt = false;
-    let roadY = rawTerrainHeight(x, z);
-    let minRoadDist = Infinity;
-
-    for (const sp of roadSplines) {
-      const spPts = sp.sampled;
-      for (let i = 0; i < spPts.length - 1; i++) {
-        const ax = spPts[i].x, az = spPts[i].z, ay = spPts[i].y;
-        const bx = spPts[i + 1].x, bz = spPts[i + 1].z, by = spPts[i + 1].y;
-        const dx = bx - ax, dz = bz - az;
-        const lenSq = dx * dx + dz * dz;
-        if (lenSq < 1e-5) continue;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lenSq));
-        const px = ax + t * dx, pz = az + t * dz;
-        const dist = Math.hypot(x - px, z - pz);
-        if (dist < minRoadDist) {
-          minRoadDist = dist;
-          roadY = ay + t * (by - ay);
-        }
-        if (dist <= sp.hw + 0.35) {
-          onAsphalt = true;
-        }
-      }
-    }
-
-    const corrugation = Math.sin(x * 0.9) * Math.cos(z * 0.9) * 0.025;
-    const rut = Math.sin(x * 0.35 + z * 0.35) * 0.02;
-    const baseY = onAsphalt ? roadY + 0.06 + rut : roadElevationAt(x, z) + corrugation;
-    const slopeGrad = ((roadElevationAt(x + 1.2, z) - roadElevationAt(x - 1.2, z)) / 2.4) * 100;
-
-    return {
-      y: baseY,
-      onAsphalt,
-      surfaceName: onAsphalt ? "Asfalt Kaplama (Tarmac)" : "Engebeli Arazi (Off-Road)",
-      friction: onAsphalt ? 1.05 : 0.68,
-      rollingResistance: onAsphalt ? 0.016 : 0.045,
-      slopePercent: slopeGrad
-    };
-  }
-
-  // Arazi Gövdesi
-  const groundGeo = new THREE.PlaneGeometry(4600, 4600, 220, 220);
-  groundGeo.rotateX(-Math.PI / 2);
-  const gPos = groundGeo.attributes.position;
-  for (let i = 0; i < gPos.count; i++) {
-    const gx = gPos.getX(i);
-    const gz = gPos.getZ(i);
-    gPos.setY(i, roadElevationAt(gx, gz) - 0.04);
-  }
-  groundGeo.computeVertexNormals();
-  groundGeo.setAttribute("uv2", groundGeo.attributes.uv);
-
-  const ground = new THREE.Mesh(groundGeo, pbr({
-    map: grass,
-    normalMap: grassNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    aoMap: grassAO,
-    aoMapIntensity: 0.75,
-    displacementMap: grassDisp,
-    displacementScale: 0.25,
-    roughness: 0.92
-  }));
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  // ---------- Kesintisiz Yol Şeritleri, Kaldırımlar ve Şerit Çizgileri ----------
-  const buf = () => ({ p: [], u: [] });
-  const push = (B, x, y, z, u, v) => { B.p.push(x, y, z); B.u.push(u, v); };
-  function mesh(B, mat, casts) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(B.p, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(B.u, 2));
-    g.setAttribute("uv2", new THREE.Float32BufferAttribute(B.u, 2));
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.castShadow = !!casts;
-    scene.add(m);
-  }
-
-  function addQuad(B, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, u1, v0, v1) {
-    const verts = [
-      [ax, ay, az, u0, v0],
-      [bx, by, bz, u1, v0],
-      [cx, cy, cz, u1, v1],
-      [dx, dy, dz, u0, v1]
-    ];
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      push(B, verts[i][0], verts[i][1], verts[i][2], verts[i][3], verts[i][4]);
-    }
-  }
-
-  const lanes = buf(), plain = buf(), walk = buf();
-
-  roadSplines.forEach((sp, rIdx) => {
-    const pts = sp.sampled;
-    const hw = sp.hw;
-    const curbW = 1.6;
-    const yLayerOffset = 0.06 + (rIdx % 4) * 0.004;
-    let distAcc = 0;
-
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i], p1 = pts[i + 1];
-      const segLen = Math.hypot(p1.x - p0.x, p1.z - p0.z);
-      if (segLen < 0.02) continue;
-
-      const tx = (p1.x - p0.x) / segLen;
-      const tz = (p1.z - p0.z) / segLen;
-      const nx = -tz;
-      const nz = tx;
-
-      // Hafif viraj banking eğimi ve yol bombesi (crown)
-      const prevPt = pts[Math.max(0, i - 1)];
-      const nextPt = pts[Math.min(pts.length - 1, i + 2)];
-      const turnSign = Math.max(-1, Math.min(1, ((p0.x - prevPt.x) * (nextPt.z - p1.z) - (p0.z - prevPt.z) * (nextPt.x - p1.x)) * 0.04));
-      const bank0 = turnSign * 0.06;
-      const bank1 = turnSign * 0.06;
-
-      const y0 = p0.y + yLayerOffset;
-      const y1 = p1.y + yLayerOffset;
-      const v0 = distAcc / 8;
-      const v1 = (distAcc + segLen) / 8;
-
-      // Asfalt şeridi
-      addQuad(
-        lanes,
-        p0.x + nx * hw, y0 + bank0 * hw, p0.z + nz * hw,
-        p0.x - nx * hw, y0 - bank0 * hw, p0.z - nz * hw,
-        p1.x - nx * hw, y1 - bank1 * hw, p1.z - nz * hw,
-        p1.x + nx * hw, y1 + bank1 * hw, p1.z + nz * hw,
-        0, 1, v0, v1
-      );
-
-      // Sol ve sağ kaldırım şeritleri (kesintisiz)
-      const wy0 = p0.y + 0.04;
-      const wy1 = p1.y + 0.04;
-      addQuad(
-        walk,
-        p0.x + nx * (hw + 0.05), wy0 + 0.14, p0.z + nz * (hw + 0.05),
-        p0.x + nx * (hw + curbW), wy0 + 0.12, p0.z + nz * (hw + curbW),
-        p1.x + nx * (hw + curbW), wy1 + 0.12, p1.z + nz * (hw + curbW),
-        p1.x + nx * (hw + 0.05), wy1 + 0.14, p1.z + nz * (hw + 0.05),
-        0, 0.35, v0 * 2, v1 * 2
-      );
-      addQuad(
-        walk,
-        p0.x - nx * (hw + curbW), wy0 + 0.12, p0.z - nz * (hw + curbW),
-        p0.x - nx * (hw + 0.05), wy0 + 0.14, p0.z - nz * (hw + 0.05),
-        p1.x - nx * (hw + 0.05), wy1 + 0.14, p1.z - nz * (hw + 0.05),
-        p1.x - nx * (hw + curbW), wy1 + 0.12, p1.z - nz * (hw + curbW),
-        0, 0.35, v0 * 2, v1 * 2
-      );
-
-      distAcc += segLen;
-    }
-  });
-
-  mesh(walk, pbr({ map: paving, normalMap: pavingNormal, normalScale: new THREE.Vector2(1.0, 1.0), aoMap: pavingAO, roughness: 0.88 }), false);
-  mesh(plain, pbr({ map: asphalt, normalMap: asphaltNormal, normalScale: new THREE.Vector2(0.7, 0.7), aoMap: asphaltAO, roughness: 0.82 }), false);
-  mesh(lanes, pbr({ map: marked, normalMap: asphaltNormal, normalScale: new THREE.Vector2(0.7, 0.7), aoMap: asphaltAO, roughness: 0.78 }), false);
-
-  // ---------- Binalar ----------
-  const WALL = [0xe8dcc8, 0xd9b99b, 0xf0ece4, 0xb9c8d4, 0xd8a58a, 0xc5cfae];
-  const walls = WALL.map(buf), flat = buf(), roof = buf(), colliders = [];
-
-  for (const b of OSM.buildings) {
-    const p = b.p;
-    const xs = p.map(q => q[0]), zs = p.map(q => q[1]);
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    const minZ = Math.min(...zs), maxZ = Math.max(...zs);
-    const baseElev = roadElevationAt((minX + maxX) * 0.5, (minZ + maxZ) * 0.5) - 0.15;
-
-    const shape = new THREE.Shape(p.map(([px, pz]) => new THREE.Vector2(px, -pz)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: b.h + 0.2, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2);
-    const P = geo.attributes.position.array, U = geo.attributes.uv.array;
-    const wall = walls[Math.abs(Math.floor(p[0][0] * 7 + p[0][1] * 3)) % WALL.length];
-    for (const g of geo.groups) {
-      for (let i = g.start; i < g.start + g.count; i++) {
-        push(g.materialIndex ? wall : flat, P[3 * i], P[3 * i + 1] + baseElev, P[3 * i + 2], U[2 * i], U[2 * i + 1]);
-      }
-    }
-
-    colliders.push({ p, minX, maxX, minZ, maxZ });
-
-    if (b.h <= 15) {
-      const cx = xs.slice(1).reduce((t, q) => t + q, 0) / Math.max(1, p.length - 1);
-      const cz = zs.slice(1).reduce((t, q) => t + q, 0) / Math.max(1, p.length - 1);
-      const topY = baseElev + b.h + 0.2;
-      for (let i = 0; i < p.length - 1; i++) {
-        for (const [px, py, pz] of [
-          [p[i][0], topY, p[i][1]],
-          [p[i + 1][0], topY, p[i + 1][1]],
-          [cx, topY + 1.8, cz]
-        ]) {
-          push(roof, px, py + 0.02, pz, (px + pz) / 2, py / 0.6);
-        }
-      }
-    }
-  }
-
-  walls.forEach((B, i) => mesh(B, pbr({
-    color: col(WALL[i]),
-    map: facade,
-    normalMap: facadeNormal,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughness: 0.85
-  }), true));
-  mesh(flat, pbr({ color: col(0x8d8a85), roughness: 0.9 }), true);
-  mesh(roof, pbr({
-    map: tiles,
-    normalMap: tilesNormal,
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    roughness: 0.8,
-    side: THREE.DoubleSide
-  }), true);
-
-  // ---------- Süs: Ağaç ve Sokak Lambası ----------
-  const onRoad = (px, pz) => segs.some(([ax, az, bx, bz, w]) => {
-    const dx = bx - ax, dz = bz - az;
-    const lenSq = dx * dx + dz * dz;
-    if (lenSq < 1e-5) return false;
-    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
-    return Math.hypot(px - ax - t * dx, pz - az - t * dz) < w + 2.2;
-  });
-
-  const trees = [], lamps = [];
-  let count = 0;
-  for (const [ax, az, bx, bz, hw] of segs) {
-    const L = Math.hypot(bx - ax, bz - az);
-    if (L < 2) continue;
-    for (let t = 8; t < L && count < 900; t += 18) {
-      const side = count % 2 ? 1 : -1;
-      const px = ax + ((bx - ax) * t) / L - ((bz - az) / L) * side * (hw + 2.6);
-      const pz = az + ((bz - az) * t) / L + ((bx - ax) / L) * side * (hw + 2.6);
-      if (onRoad(px, pz) || colliders.some(c => px > c.minX - 1.5 && px < c.maxX + 1.5 && pz > c.minZ - 1.5 && pz < c.maxZ + 1.5)) continue;
-      (count++ % 3 ? trees : lamps).push([px, pz, roadElevationAt(px, pz)]);
-    }
-  }
-
-  function instances(geo, mat, list, yOffset) {
-    if (!list.length) return;
-    const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
-    list.forEach(([px, pz, baseY], i) => {
-      o.position.set(px, baseY + yOffset, pz);
-      o.rotation.y = i * 0.7;
-      o.updateMatrix();
-      m.setMatrixAt(i, o.matrix);
-    });
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.frustumCulled = false;
-    scene.add(m);
-  }
-
-  instances(new THREE.CylinderGeometry(0.15, 0.22, 2.4, 6), pbr({ color: col(0x5b4330), roughness: 0.92 }), trees, 1.2);
-  instances(new THREE.IcosahedronGeometry(1.5, 1), pbr({ color: col(0x3f6b2f), flatShading: true, roughness: 0.85 }), trees, 3.3);
-  instances(new THREE.CylinderGeometry(0.07, 0.11, 6, 6), pbr({ color: col(0x55585c), metalness: 0.7, roughness: 0.4 }), lamps, 3.0);
-  instances(new THREE.BoxGeometry(0.6, 0.2, 0.6), pbr({ color: col(0xfff1c4), emissive: col(0xfff1c4), emissiveIntensity: 0.6 }), lamps, 6.05);
-
-  // ---------- BMW Tarzı Sportif Araç & İç Kabin (İleri Yön: -Z, Geri Yön: +Z) ----------
-  const car = new THREE.Group();
-  const wheels = [];
-  const paint = new THREE.MeshPhysicalMaterial({
-    color: col(0x1b4f8c),
-    metalness: 0.72,
-    roughness: 0.24,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMap
-  });
-  const trimBlack = pbr({ color: col(0x141619), metalness: 0.35, roughness: 0.45, envMap });
-  const cabinDark = pbr({ color: col(0x1c1e22), metalness: 0.15, roughness: 0.75 });
-  const leather = pbr({ color: col(0x5a2818), metalness: 0.05, roughness: 0.65 });
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: col(0x1b2b38),
-    metalness: 0.15,
-    roughness: 0.06,
-    transparent: true,
-    opacity: 0.42,
-    envMap
-  });
-  const chrome = pbr({ color: col(0xd8dde3), metalness: 1.0, roughness: 0.2, envMap });
-  const rubber = pbr({ color: col(0x141414), metalness: 0.0, roughness: 0.85 });
-  const headGlow = pbr({ color: col(0xfff6dc), emissive: col(0xfff0c2), emissiveIntensity: 1.1, roughness: 0.2 });
-  const tailGlow = pbr({ color: col(0xff1e28), emissive: col(0xff141e), emissiveIntensity: 1.1, roughness: 0.25 });
-
-  function addPart(geo, mat, px = 0, py = 0, pz = 0, parent = car, rx = 0, ry = 0, rz = 0) {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(px, py, pz);
-    m.rotation.set(rx, ry, rz);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    parent.add(m);
-    return m;
-  }
-
-  // Akıcı fastback/coupe yan profil (-Z ön burun, +Z arka kuyruk)
-  function buildSleekBody() {
-    const shape = new THREE.Shape();
-    shape.moveTo(-2.18, 0.36); // ön alt lip (-Z)
-    shape.lineTo(-2.22, 0.72); // ön burun
-    shape.quadraticCurveTo(-1.55, 0.98, -0.75, 1.02); // alçak kaput
-    shape.quadraticCurveTo(-0.15, 1.48, 0.28, 1.52); // ön cam + tavan geçişi
-    shape.lineTo(0.88, 1.50); // tavan hattı
-    shape.quadraticCurveTo(1.62, 1.32, 2.15, 0.96); // eğimli arka cam & Hofmeister-kink
-    shape.lineTo(2.22, 0.62); // bagaj üstü
-    shape.lineTo(2.12, 0.36); // arka difüzör alt
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.72,
-      bevelEnabled: true,
-      bevelThickness: 0.1,
-      bevelSize: 0.07,
-      bevelSegments: 4
-    });
-    geo.translate(0, 0, -0.86);
-    geo.rotateY(Math.PI / 2);
-    return geo;
-  }
-
-  addPart(buildSleekBody(), paint, 0, 0.06, 0);
-
-  // Çift böbrek ızgara (ön -Z)
-  for (const s of [-1, 1]) {
-    addPart(new THREE.BoxGeometry(0.34, 0.26, 0.08), trimBlack, s * 0.21, 0.62, -2.28);
-    addPart(new THREE.BoxGeometry(0.36, 0.28, 0.04), chrome, s * 0.21, 0.62, -2.29);
-    // İnce agresif LED ön farlar (-Z)
-    addPart(new THREE.BoxGeometry(0.46, 0.10, 0.08), headGlow, s * 0.68, 0.68, -2.23, car, 0, s * 0.12, 0);
-    // İnce L-şekilli LED arka stoplar (+Z)
-    addPart(new THREE.BoxGeometry(0.48, 0.11, 0.08), tailGlow, s * 0.68, 0.84, 2.25, car, 0, -s * 0.1, 0);
-    // Yan aynalar
-    addPart(new THREE.BoxGeometry(0.24, 0.12, 0.16), paint, s * 1.04, 1.12, -0.58);
-    // Egzoz çıkışları (+Z)
-    addPart(new THREE.CylinderGeometry(0.065, 0.065, 0.18, 12).rotateX(Math.PI / 2), chrome, s * 0.56, 0.42, 2.22);
-  }
-
-  // İç Kabin: Kokpit, Koltuklar, Direksiyon ve Camlar
-  addPart(new THREE.BoxGeometry(1.56, 0.34, 1.9), cabinDark, 0, 0.52, 0.05);
-  addPart(new THREE.BoxGeometry(1.52, 0.26, 0.45), cabinDark, 0, 0.92, -0.68); // ön konsol / gösterge
-  for (const s of [-1, 1]) {
-    addPart(new THREE.BoxGeometry(0.44, 0.22, 0.46), leather, s * 0.42, 0.72, 0.15); // koltuk minderi
-    addPart(new THREE.BoxGeometry(0.42, 0.56, 0.14), leather, s * 0.42, 1.04, 0.36, car, -0.18, 0, 0); // sırtlık
-  }
-
-  const steeringWheel = new THREE.Group();
-  steeringWheel.position.set(0.42, 1.02, -0.42);
-  steeringWheel.rotation.x = -0.35;
-  addPart(new THREE.TorusGeometry(0.18, 0.028, 10, 24), trimBlack, 0, 0, 0, steeringWheel);
-  car.add(steeringWheel);
-
-  // Yarı saydam cam kabin kabuğu (içerisi görünür)
-  addPart(new THREE.BoxGeometry(1.58, 0.52, 1.62), glass, 0, 1.26, -0.02);
-
-  // Tekerlekler (ön z = -1.42, arka z = +1.42)
-  const wheelCoords = [
-    [-0.94, -1.42, true],
-    [ 0.94, -1.42, true],
-    [-0.94,  1.42, false],
-    [ 0.94,  1.42, false]
-  ];
-
-  for (const [wx, wz, isFront] of wheelCoords) {
-    const wPivot = new THREE.Group();
-    wPivot.position.set(wx, 0.42, wz);
-    car.add(wPivot);
-
-    const wSpin = new THREE.Group();
-    wPivot.add(wSpin);
-
-    addPart(new THREE.CylinderGeometry(0.42, 0.42, 0.30, 24).rotateZ(Math.PI / 2), rubber, 0, 0, 0, wSpin);
-    addPart(new THREE.CylinderGeometry(0.28, 0.28, 0.32, 16).rotateZ(Math.PI / 2), chrome, 0, 0, 0, wSpin);
-    for (let sp = 0; sp < 5; sp++) {
-      const ang = (sp * Math.PI) / 5;
-      addPart(new THREE.BoxGeometry(0.33, 0.05, 0.52), trimBlack, 0, 0, 0, wSpin, ang, 0, 0);
-    }
-
-    wheels.push({ pivot: wPivot, spin: wSpin, isFront });
-  }
-
-  scene.add(car);
-
-  // İsteğe bağlı dış GLB modeli (harici dosya varsa yüklenir)
-  const gltfLoader = new THREE.GLTFLoader();
-  if (window.CAR_GLB_URL) {
-    gltfLoader.load(window.CAR_GLB_URL, gltf => {
-      while (car.children.length) car.remove(car.children[0]);
-      car.add(gltf.scene);
-    }, undefined, () => {});
-  }
-
-  // ---------- Sürüş Fiziği, Kamera ve Telemetri ----------
-  const start = roadPoints[0] || [0, 0];
-  let x = start[0];
-  let z = start[1];
-  let yaw = 0;
-  let speed = 0;
-  let steer = 0;
-  let pitch = 0;
-  let roll = 0;
-  let camMode = 0; // 0: Takip, 1: İç/Kokpit, 2: Yüksek
-
+  // Kontroller
   const keys = {};
-  addEventListener("keydown", e => {
-    keys[e.code] = true;
-    if (e.code === "KeyC") camMode = (camMode + 1) % 3;
-    if (e.code === "KeyR") { x = start[0]; z = start[1]; speed = 0; yaw = 0; }
+  window.addEventListener('keydown', (e) => {
+    unlockAudio();
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k === 'h') toggleGlossary();
+    if (k === 'v') toggleVoice();
+    if (k === 'c') toggleCam();
+    if (k === 'f' || k === '2') fireMissile('FOX-2');
+    if (k === '3') fireMissile('FOX-3');
+    if (k === 'x') deployCountermeasures();
   });
-  addEventListener("keyup", e => { keys[e.code] = false; });
-
-  document.querySelectorAll("#touch button").forEach(btn => {
-    const k = btn.dataset.key;
-    btn.addEventListener("pointerdown", e => { e.preventDefault(); keys[k] = true; });
-    ["pointerup", "pointerleave", "pointercancel"].forEach(ev =>
-      btn.addEventListener(ev, () => { keys[k] = false; })
-    );
+  window.addEventListener('keyup', (e) => {
+    keys[e.key.toLowerCase()] = false;
   });
+  window.addEventListener('pointerdown', unlockAudio);
 
-  const hud = document.getElementById("hud");
-  const mapCanvas = document.getElementById("map");
-  const mctx = mapCanvas.getContext("2d");
-  let last = performance.now();
+  function toggleGlossary() {
+    glossaryPanel.style.display = (glossaryPanel.style.display === 'block') ? 'none' : 'block';
+  }
+  function toggleVoice() {
+    voiceEnabled = !voiceEnabled;
+    btnVoice.textContent = `SES [V]: ${voiceEnabled ? 'AÇIK' : 'KAPALI'}`;
+  }
+  function toggleCam() {
+    player.camMode = player.camMode === 'COCKPIT' ? 'CHASE' : 'COCKPIT';
+    btnCam.textContent = `KAMERA [C]: ${player.camMode === 'COCKPIT' ? 'KOKPİT' : 'DIŞ'}`;
+  }
+
+  btnGlossary.addEventListener('click', (e) => { e.stopPropagation(); toggleGlossary(); });
+  btnVoice.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); toggleVoice(); });
+  btnCam.addEventListener('click', (e) => { e.stopPropagation(); toggleCam(); });
+
+  // Oyuncu Uçağı Durumu
+  const player = {
+    x: 0, y: 320, z: 0,
+    yaw: 0, pitch: 0, roll: 0,
+    speed: 260,
+    fuel: 100,
+    gunAmmo: 500,
+    fox2: 4,
+    fox3: 4,
+    flares: 16,
+    score: 0,
+    gForce: 1.0,
+    camMode: 'COCKPIT',
+    bingoWarned: false,
+    winchesterWarned: false,
+    gunCooldown: 0,
+    lockTarget: null,
+    lockTimer: 0
+  };
+
+  // Düşmanlar (BANDIT), Mermiler, Füzeler, Partiküller
+  const bandits = [];
+  const projectiles = [];
+  const particles = [];
+  const clouds = [];
+
+  for (let i = 0; i < 45; i++) {
+    clouds.push({
+      x: (Math.random() - 0.5) * 3200,
+      y: 260 + Math.random() * 480,
+      z: (Math.random() - 0.5) * 3200,
+      r: 35 + Math.random() * 75
+    });
+  }
+
+  function spawnBandit() {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 700 + Math.random() * 900;
+    bandits.push({
+      id: Math.floor(10 + Math.random() * 89),
+      x: player.x + Math.sin(angle) * dist,
+      y: 180 + Math.random() * 340,
+      z: player.z + Math.cos(angle) * dist,
+      yaw: angle + Math.PI,
+      speed: 140 + Math.random() * 70,
+      hp: 100,
+      turnRate: (Math.random() - 0.5) * 0.5
+    });
+  }
+
+  for (let i = 0; i < 5; i++) spawnBandit();
+
+  function fireGun() {
+    if (player.gunAmmo <= 0 || player.gunCooldown > 0) return;
+    player.gunAmmo--;
+    player.gunCooldown = 0.06;
+    const dx = Math.sin(player.yaw) * Math.cos(player.pitch);
+    const dy = Math.sin(player.pitch);
+    const dz = Math.cos(player.yaw) * Math.cos(player.pitch);
+    projectiles.push({
+      type: 'BULLET',
+      x: player.x + dx * 20, y: player.y + dy * 20 - 3, z: player.z + dz * 20,
+      vx: dx * 950, vy: dy * 950, vz: dz * 950,
+      life: 1.6
+    });
+    playTone(210 + Math.random() * 60, 0.04, 'square', 0.035);
+    checkWinchester();
+  }
+
+  function fireMissile(type) {
+    if (type === 'FOX-2') {
+      if (player.fox2 <= 0) { speakRadio('FOX-2 tükendi!', 'warn'); return; }
+      player.fox2--;
+      speakRadio('Fox Two! Isı güdümlü füze ateşlendi.');
+    } else {
+      if (player.fox3 <= 0) { speakRadio('FOX-3 tükendi!', 'warn'); return; }
+      player.fox3--;
+      speakRadio('Fox Three! Aktif radar füzesi yolda.');
+    }
+    const dx = Math.sin(player.yaw) * Math.cos(player.pitch);
+    const dy = Math.sin(player.pitch);
+    const dz = Math.cos(player.yaw) * Math.cos(player.pitch);
+    projectiles.push({
+      type,
+      target: player.lockTarget,
+      x: player.x + dx * 25, y: player.y + dy * 25 - 6, z: player.z + dz * 25,
+      vx: dx * 520, vy: dy * 520, vz: dz * 520,
+      speed: type === 'FOX-3' ? 760 : 650,
+      life: 6.0
+    });
+    playTone(type === 'FOX-3' ? 520 : 410, 0.25, 'sawtooth', 0.07);
+    checkWinchester();
+  }
+
+  function deployCountermeasures() {
+    if (player.flares <= 0) { speakRadio('Chaff ve Flare tükendi!', 'warn'); return; }
+    player.flares--;
+    speakRadio('Chaff ve Flare bırakıldı.');
+    playTone(760, 0.14, 'triangle', 0.05);
+    for (let i = 0; i < 14; i++) {
+      particles.push({
+        x: player.x + (Math.random() - 0.5) * 16,
+        y: player.y - 6,
+        z: player.z - Math.cos(player.yaw) * 12,
+        vx: (Math.random() - 0.5) * 90,
+        vy: -20 - Math.random() * 40,
+        vz: (Math.random() - 0.5) * 90,
+        life: 1.5 + Math.random(),
+        color: '#ffe066',
+        size: 6
+      });
+    }
+  }
+
+  function checkWinchester() {
+    if (player.gunAmmo === 0 && player.fox2 === 0 && player.fox3 === 0 && !player.winchesterWarned) {
+      player.winchesterWarned = true;
+      speakRadio('Winchester! Tüm mühimmat tükendi, RTB öneriliyor.', 'alert');
+    }
+  }
+
+  function createExplosion(x, y, z) {
+    playTone(95, 0.35, 'sawtooth', 0.12);
+    for (let i = 0; i < 28; i++) {
+      particles.push({
+        x, y, z,
+        vx: (Math.random() - 0.5) * 260,
+        vy: (Math.random() - 0.5) * 260,
+        vz: (Math.random() - 0.5) * 260,
+        life: 0.7 + Math.random() * 0.9,
+        color: Math.random() > 0.4 ? '#ff6b35' : '#ffe66d',
+        size: 8 + Math.random() * 14
+      });
+    }
+  }
+
+  // 3D Projeksiyon Yardımcısı
+  function project(wx, wy, wz) {
+    const rx = wx - player.x;
+    const ry = wy - player.y;
+    const rz = wz - player.z;
+
+    // Yaw
+    const cosY = Math.cos(-player.yaw), sinY = Math.sin(-player.yaw);
+    const x1 = rx * cosY - rz * sinY;
+    const z1 = rx * sinY + rz * cosY;
+
+    // Pitch
+    const cosP = Math.cos(-player.pitch), sinP = Math.sin(-player.pitch);
+    const y2 = ry * cosP - z1 * sinP;
+    const z2 = ry * sinP + z1 * cosP;
+
+    // Roll
+    const cosR = Math.cos(-player.roll), sinR = Math.sin(-player.roll);
+    const x3 = x1 * cosR - y2 * sinR;
+    const y3 = x1 * sinR + y2 * cosR;
+
+    const camZ = player.camMode === 'CHASE' ? z2 + 55 : z2;
+    if (camZ <= 2) return null;
+
+    const fov = Math.min(W, H) * 0.92;
+    const scale = fov / camZ;
+    return {
+      sx: W / 2 + x3 * scale,
+      sy: H / 2 - y3 * scale,
+      scale,
+      dist: camZ
+    };
+  }
+
+  // İlk Telsiz Anonsu
+  speakRadio('Scramble! Hava sahası devriyesi başladı. Radar açık, Bandit aranıyor.');
+
+  let lastTime = performance.now();
+  function update(dt) {
+    // Kontroller
+    const pitchInput = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
+    const rollInput = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+    const yawInput = (keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0);
+
+    player.pitch += pitchInput * 1.35 * dt;
+    player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch));
+    player.roll += (rollInput * 1.15 - player.roll * 1.8) * dt;
+    player.yaw += (yawInput * 0.95 + Math.sin(player.roll) * 1.05) * dt;
+
+    // G-Kuvveti hesabı
+    player.gForce = 1 + Math.abs(pitchInput) * 3.8 + Math.abs(player.roll) * 2.1;
+
+    // Hız & Afterburner
+    const afterburner = !!keys['shift'] && player.fuel > 0;
+    const targetSpeed = afterburner ? 480 : 260;
+    player.speed += (targetSpeed - player.speed) * dt * 2.5;
+    player.fuel = Math.max(0, player.fuel - (afterburner ? 1.8 : 0.35) * dt);
+
+    if (player.fuel < 25 && !player.bingoWarned) {
+      player.bingoWarned = true;
+      speakRadio('Dikkat! Bingo Fuel. Yakıt kritik seviyede.', 'alert');
+    }
+
+    // Hareket
+    player.x += Math.sin(player.yaw) * Math.cos(player.pitch) * player.speed * dt;
+    player.y += Math.sin(player.pitch) * player.speed * dt;
+    player.z += Math.cos(player.yaw) * Math.cos(player.pitch) * player.speed * dt;
+    if (player.y < 30) { player.y = 30; player.pitch = Math.max(0, player.pitch); }
+
+    if (player.gunCooldown > 0) player.gunCooldown -= dt;
+    if (keys[' ']) fireGun();
+
+    // Düşman Güncelleme & Kilitlenme
+    let bestTarget = null;
+    let bestAngle = 0.28;
+    for (let i = bandits.length - 1; i >= 0; i--) {
+      const b = bandits[i];
+      b.yaw += b.turnRate * dt;
+      b.x += Math.sin(b.yaw) * b.speed * dt;
+      b.z += Math.cos(b.yaw) * b.speed * dt;
+
+      const p = project(b.x, b.y, b.z);
+      if (p) {
+        const dx = (p.sx - W / 2) / (W / 2);
+        const dy = (p.sy - H / 2) / (H / 2);
+        const ang = Math.hypot(dx, dy);
+        if (ang < bestAngle && p.dist < 2200) {
+          bestAngle = ang;
+          bestTarget = b;
+        }
+      }
+    }
+    player.lockTarget = bestTarget;
+    if (bestTarget) {
+      player.lockTimer += dt;
+      if (Math.random() < 0.04) playTone(920, 0.03, 'sine', 0.02);
+    } else {
+      player.lockTimer = 0;
+    }
+
+    // Mermi & Füze Güncelleme
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i];
+      pr.life -= dt;
+      if (pr.type !== 'BULLET' && pr.target && bandits.includes(pr.target)) {
+        const dx = pr.target.x - pr.x;
+        const dy = pr.target.y - pr.y;
+        const dz = pr.target.z - pr.z;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        pr.vx = (dx / d) * pr.speed;
+        pr.vy = (dy / d) * pr.speed;
+        pr.vz = (dz / d) * pr.speed;
+      }
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.z += pr.vz * dt;
+
+      let hit = false;
+      for (let j = bandits.length - 1; j >= 0; j--) {
+        const b = bandits[j];
+        const dist = Math.hypot(b.x - pr.x, b.y - pr.y, b.z - pr.z);
+        if (dist < (pr.type === 'BULLET' ? 28 : 48)) {
+          b.hp -= (pr.type === 'BULLET' ? 35 : 100);
+          hit = true;
+          if (b.hp <= 0) {
+            createExplosion(b.x, b.y, b.z);
+            player.score++;
+            speakRadio(`Splash! Bandit ${b.id} düşürüldü.`);
+            bandits.splice(j, 1);
+            spawnBandit();
+          }
+          break;
+        }
+      }
+      if (hit || pr.life <= 0) projectiles.splice(i, 1);
+    }
+
+    // Partiküller
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.life -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.z += pt.vz * dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    // Gökyüzü / Ufuk arka planı
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#04141c');
+    grad.addColorStop(0.55, '#0b2c2a');
+    grad.addColorStop(1, '#04100b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Normal Map yüzey dokusu overlay
+    ctx.fillStyle = normalPattern;
+    ctx.fillRect(0, 0, W, H);
+
+    // 3D Zemin Izgarası
+    ctx.strokeStyle = 'rgba(57, 255, 20, 0.16)';
+    ctx.lineWidth = 1;
+    const step = 200;
+    const baseX = Math.floor(player.x / step) * step;
+    const baseZ = Math.floor(player.z / step) * step;
+    for (let gx = -1200; gx <= 1200; gx += step) {
+      const p1 = project(baseX + gx, 0, baseZ - 1200);
+      const p2 = project(baseX + gx, 0, baseZ + 1200);
+      if (p1 && p2) {
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+      }
+    }
+    for (let gz = -1200; gz <= 1200; gz += step) {
+      const p1 = project(baseX - 1200, 0, baseZ + gz);
+      const p2 = project(baseX + 1200, 0, baseZ + gz);
+      if (p1 && p2) {
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+      }
+    }
+
+    // Bulutlar
+    for (const c of clouds) {
+      const p = project(c.x, c.y, c.z);
+      if (!p || p.dist > 2600) continue;
+      ctx.fillStyle = 'rgba(180, 230, 225, 0.08)';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, c.r * p.scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Düşman Uçakları (BANDIT)
+    for (const b of bandits) {
+      const p = project(b.x, b.y, b.z);
+      if (!p) continue;
+      const sz = Math.max(8, 22 * p.scale);
+      ctx.strokeStyle = b === player.lockTarget ? '#ff3b3b' : '#ffd447';
+      ctx.lineWidth = b === player.lockTarget ? 2.5 : 1.5;
+
+      // Uçak silueti
+      ctx.beginPath();
+      ctx.moveTo(p.sx, p.sy - sz * 0.4);
+      ctx.lineTo(p.sx + sz, p.sy);
+      ctx.lineTo(p.sx, p.sy + sz * 0.35);
+      ctx.lineTo(p.sx - sz, p.sy);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Kilit Kutusu
+      const box = Math.max(18, sz * 1.4);
+      ctx.strokeRect(p.sx - box, p.sy - box, box * 2, box * 2);
+      ctx.fillStyle = b === player.lockTarget ? '#ff3b3b' : '#39ff14';
+      ctx.font = '11px Courier New';
+      ctx.fillText(`BANDIT-${b.id} [${(p.dist / 100).toFixed(1)} NM]`, p.sx - box, p.sy - box - 5);
+    }
+
+    // Mermiler ve Füzeler
+    for (const pr of projectiles) {
+      const p = project(pr.x, pr.y, pr.z);
+      if (!p) continue;
+      ctx.fillStyle = pr.type === 'BULLET' ? '#ffe066' : '#ff4e4e';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, pr.type === 'BULLET' ? 3 : 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Partiküller
+    for (const pt of particles) {
+      const p = project(pt.x, pt.y, pt.z);
+      if (!p) continue;
+      ctx.fillStyle = pt.color;
+      ctx.globalAlpha = Math.max(0, Math.min(1, pt.life));
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, Math.max(2, pt.size * p.scale), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Dış Kamera (Chase) Uçak Modeli
+    if (player.camMode === 'CHASE') {
+      ctx.save();
+      ctx.translate(W / 2, H / 2 + 30);
+      ctx.rotate(player.roll * 0.6);
+      ctx.strokeStyle = '#39ff14';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -14); ctx.lineTo(52, 8); ctx.lineTo(0, 2); ctx.lineTo(-52, 8); ctx.closePath();
+      ctx.stroke();
+      if (keys['shift'] && player.fuel > 0) {
+        ctx.fillStyle = '#ff7b00';
+        ctx.beginPath(); ctx.arc(-10, 6, 7, 0, Math.PI * 2); ctx.arc(10, 6, 7, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Merkez Nişangâh (HUD Reticle)
+    ctx.strokeStyle = '#39ff14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, 16, 0, Math.PI * 2);
+    ctx.moveTo(W / 2 - 28, H / 2); ctx.lineTo(W / 2 - 10, H / 2);
+    ctx.moveTo(W / 2 + 10, H / 2); ctx.lineTo(W / 2 + 28, H / 2);
+    ctx.moveTo(W / 2, H / 2 - 28); ctx.lineTo(W / 2, H / 2 - 10);
+    ctx.stroke();
+
+    // Sol / Sağ HUD Değerleri
+    ctx.fillStyle = '#39ff14';
+    ctx.font = 'bold 14px Courier New';
+    ctx.fillText(`SPD: ${Math.round(player.speed * 1.4)} KTS`, 24, 34);
+    ctx.fillText(`ALT: ${Math.round(player.y * 32)} FT`, 24, 56);
+    ctx.fillText(`G  : ${player.gForce.toFixed(1)} G`, 24, 78);
+    ctx.fillStyle = player.fuel < 25 ? '#ff3b3b' : '#39ff14';
+    ctx.fillText(`FUEL: ${Math.round(player.fuel)}%${player.fuel < 25 ? ' [BINGO]' : ''}`, 24, 100);
+
+    ctx.fillStyle = '#39ff14';
+    ctx.fillText(`SPLASH: ${player.score}`, 24, 134);
+    ctx.fillText(`20MM  : ${player.gunAmmo}`, 24, 156);
+    ctx.fillText(`FOX-2 : ${player.fox2}`, 24, 178);
+    ctx.fillText(`FOX-3 : ${player.fox3}`, 24, 200);
+    ctx.fillText(`FLARE : ${player.flares}`, 24, 222);
+
+    // Dairesel RWR Radarı (Sol alt orta)
+    const rx = 100, ry = H - 250, rr = 62;
+    ctx.fillStyle = 'rgba(0, 20, 12, 0.7)';
+    ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#39ff14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(rx, ry, rr * 0.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#9eff8f';
+    ctx.font = '10px Courier New';
+    ctx.fillText('RWR', rx - 10, ry - rr - 6);
+
+    for (const b of bandits) {
+      const dx = b.x - player.x;
+      const dz = b.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      const scale = Math.min(1, dist / 1800) * (rr - 6);
+      const ang = Math.atan2(dx, dz) - player.yaw;
+      const bx = rx + Math.sin(ang) * scale;
+      const by = ry - Math.cos(ang) * scale;
+      ctx.fillStyle = b === player.lockTarget ? '#ff3b3b' : '#ffd447';
+      ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
 
   function loop(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-
-    const up = keys["ArrowUp"] || keys["KeyW"];
-    const down = keys["ArrowDown"] || keys["KeyS"];
-    const left = keys["ArrowLeft"] || keys["KeyA"];
-    const right = keys["ArrowRight"] || keys["KeyD"];
-
-    const surf = getSurfaceInfo(x, z);
-    const accelForce = 26 * surf.friction;
-    const brakeForce = 28 * surf.friction;
-
-    if (up) speed += accelForce * dt;
-    else if (down) speed -= brakeForce * dt;
-    else speed *= Math.pow(0.24 - surf.rollingResistance, dt);
-
-    speed = Math.max(-16, Math.min(48, speed));
-
-    const targetSteer = (left ? 1 : 0) - (right ? 1 : 0);
-    steer += (targetSteer - steer) * Math.min(1, dt * 11);
-
-    if (Math.abs(speed) > 0.12) {
-      const dirSign = speed >= 0 ? 1 : -1;
-      // left (+1) -> +yaw (sola dönüş), right (-1) -> -yaw (sağa dönüş)
-      yaw += steer * 2.15 * dt * dirSign * Math.min(1, Math.abs(speed) / 6.5);
-    }
-
-    // İleri yön: (-Math.sin(yaw), -Math.cos(yaw))
-    const fwdX = -Math.sin(yaw);
-    const fwdZ = -Math.cos(yaw);
-    const nx = x + fwdX * speed * dt;
-    const nz = z + fwdZ * speed * dt;
-
-    const hit = colliders.some(c => nx > c.minX - 1.2 && nx < c.maxX + 1.2 && nz > c.minZ - 1.2 && nz < c.maxZ + 1.2);
-    if (!hit) { x = nx; z = nz; }
-    else { speed *= -0.25; }
-
-    const nextSurf = getSurfaceInfo(x, z);
-    const targetPitch = Math.atan2(nextSurf.y - surf.y, Math.max(0.05, Math.abs(speed) * dt)) * 0.45;
-    const targetRoll = -steer * (Math.abs(speed) / 48) * 0.09;
-    pitch += (targetPitch - pitch) * Math.min(1, dt * 8);
-    roll += (targetRoll - roll) * Math.min(1, dt * 8);
-
-    car.position.set(x, nextSurf.y, z);
-    car.rotation.set(pitch, yaw, roll);
-    steeringWheel.rotation.z = steer * 0.65;
-
-    for (const w of wheels) {
-      if (w.isFront) w.pivot.rotation.y = steer * 0.42;
-      w.spin.rotation.x -= (speed * dt) / 0.42;
-    }
-
-    // Güneş gölge haritasını aracın çevresinde güncelle
-    sun.position.set(x + 85, nextSurf.y + 130, z + 65);
-    sun.target.position.set(x, nextSurf.y, z);
-    sun.target.updateMatrixWorld();
-
-    // Kamera modları: 0 = Takip, 1 = İç/Kokpit, 2 = Yüksek
-    if (camMode === 1) {
-      const eyeOffset = new THREE.Vector3(0.42, 1.28, -0.05).applyEuler(car.rotation);
-      const lookOffset = new THREE.Vector3(0.25, 1.15, -10).applyEuler(car.rotation);
-      camera.position.set(x + eyeOffset.x, nextSurf.y + eyeOffset.y, z + eyeOffset.z);
-      camera.lookAt(x + lookOffset.x, nextSurf.y + lookOffset.y, z + lookOffset.z);
-    } else if (camMode === 2) {
-      const desired = new THREE.Vector3(x - fwdX * 16, nextSurf.y + 12, z - fwdZ * 16);
-      camera.position.lerp(desired, Math.min(1, dt * 6));
-      camera.lookAt(x + fwdX * 6, nextSurf.y + 1, z + fwdZ * 6);
-    } else {
-      const desired = new THREE.Vector3(x - fwdX * 8.8, nextSurf.y + 3.9, z - fwdZ * 8.8);
-      camera.position.lerp(desired, Math.min(1, dt * 8.5));
-      camera.lookAt(x + fwdX * 5.5, nextSurf.y + 1.25, z + fwdZ * 5.5);
-    }
-
-    sky.position.set(camera.position.x, nextSurf.y, camera.position.z);
-
-    // HUD & Telemetri
-    const kmh = Math.round(Math.abs(speed) * 3.6);
-    const rpm = Math.round(950 + (Math.abs(speed) / 48) * 6200);
-    const camLabel = camMode === 1 ? "İç / Kokpit" : camMode === 2 ? "Yüksek" : "Takip";
-    hud.innerHTML =
-      `<b>Osmangazi - Darıca</b> (${OSM.sourceLabel}) · <b>${kmh} km/s</b> · ${rpm} RPM<br>` +
-      `${nextSurf.surfaceName} · Eğim: %${nextSurf.slopePercent.toFixed(1)} · Rakım: ${nextSurf.y.toFixed(1)}m<br>` +
-      `Kamera: <b>${camLabel}</b> (C: Kamera · R: Sıfırla · WASD/Ok: Sürüş)`;
-
-    // Mini harita
-    mctx.clearRect(0, 0, 400, 400);
-    mctx.fillStyle = "#243127";
-    mctx.fillRect(0, 0, 400, 400);
-    const scale = 0.65;
-    mctx.save();
-    mctx.translate(200, 200);
-    mctx.scale(scale, scale);
-    mctx.translate(-x, -z);
-    mctx.strokeStyle = "#9aa0a6";
-    mctx.lineWidth = 4.5;
-    for (const s of segs) {
-      mctx.beginPath(); mctx.moveTo(s[0], s[1]); mctx.lineTo(s[2], s[3]); mctx.stroke();
-    }
-    mctx.restore();
-
-    mctx.save();
-    mctx.translate(200, 200);
-    mctx.rotate(-yaw);
-    mctx.fillStyle = "#3b82f6";
-    mctx.fillRect(-5, -9, 10, 18);
-    mctx.fillStyle = "#fff6dc";
-    mctx.fillRect(-4, -9, 8, 3);
-    mctx.restore();
-
-    renderer.render(scene, camera);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
     requestAnimationFrame(loop);
   }
-
-  addEventListener("resize", () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
-
   requestAnimationFrame(loop);
-}
-
-loadMap().then(d => main(d));
+})();
 </script>
 </body>
 </html>
