@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>HAVA HÂKİMİYETİ 3D — Direkt Uçuş</title>
+<title>MMU KAAN 3D — Hava Hâkimiyeti</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   html, body {
@@ -19,7 +19,7 @@
     display: flex; gap: 8px;
   }
   .btnHud {
-    background: rgba(2, 20, 12, 0.8);
+    background: rgba(2, 20, 12, 0.85);
     border: 1px solid #39ff14;
     color: #39ff14;
     padding: 6px 10px;
@@ -81,11 +81,11 @@
 <div id="hudTopBar">
   <button class="btnHud" id="btnVoice">SES [V]: AÇIK</button>
   <button class="btnHud" id="btnGlossary">TERİMLER [H]</button>
-  <button class="btnHud" id="btnCam">KAMERA [C]</button>
+  <button class="btnHud" id="btnCam">KAMERA [C]: DIŞ (KAAN)</button>
 </div>
 
 <div id="radioBox">
-  <div class="title">UHF TELSİZ AKIŞI — 254.0 MHz</div>
+  <div class="title">UHF TELSİZ AKIŞI — KAAN-1 / 254.0 MHz</div>
   <div id="radioLog"></div>
 </div>
 
@@ -131,7 +131,6 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // Prosedürel Normal Map / Yüzey Dokusu (Offscreen Canvas)
   const normCanvas = document.createElement('canvas');
   normCanvas.width = 128; normCanvas.height = 128;
   const nCtx = normCanvas.getContext('2d');
@@ -139,18 +138,15 @@
   for (let y = 0; y < 128; y++) {
     for (let x = 0; x < 128; x++) {
       const i = (y * 128 + x) * 4;
-      const nx = Math.sin(x * 0.25) * 40 + 128;
-      const ny = Math.cos(y * 0.25) * 40 + 128;
-      imgData.data[i] = nx;
-      imgData.data[i + 1] = ny;
+      imgData.data[i] = Math.sin(x * 0.25) * 40 + 128;
+      imgData.data[i + 1] = Math.cos(y * 0.25) * 40 + 128;
       imgData.data[i + 2] = 220;
-      imgData.data[i + 3] = 26;
+      imgData.data[i + 3] = 24;
     }
   }
   nCtx.putImageData(imgData, 0, 0);
   const normalPattern = ctx.createPattern(normCanvas, 'repeat');
 
-  // Ses Sistemi (Web Audio + SpeechSynthesis)
   let audioCtx = null;
   let voiceEnabled = true;
   let audioUnlocked = false;
@@ -201,7 +197,6 @@
     } catch (e) {}
   }
 
-  // Kontroller
   const keys = {};
   window.addEventListener('keydown', (e) => {
     unlockAudio();
@@ -227,15 +222,14 @@
     btnVoice.textContent = `SES [V]: ${voiceEnabled ? 'AÇIK' : 'KAPALI'}`;
   }
   function toggleCam() {
-    player.camMode = player.camMode === 'COCKPIT' ? 'CHASE' : 'COCKPIT';
-    btnCam.textContent = `KAMERA [C]: ${player.camMode === 'COCKPIT' ? 'KOKPİT' : 'DIŞ'}`;
+    player.camMode = player.camMode === 'CHASE' ? 'COCKPIT' : 'CHASE';
+    btnCam.textContent = `KAMERA [C]: ${player.camMode === 'CHASE' ? 'DIŞ (KAAN)' : 'KOKPİT'}`;
   }
 
   btnGlossary.addEventListener('click', (e) => { e.stopPropagation(); toggleGlossary(); });
   btnVoice.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); toggleVoice(); });
   btnCam.addEventListener('click', (e) => { e.stopPropagation(); toggleCam(); });
 
-  // Oyuncu Uçağı Durumu
   const player = {
     x: 0, y: 320, z: 0,
     yaw: 0, pitch: 0, roll: 0,
@@ -247,7 +241,7 @@
     flares: 16,
     score: 0,
     gForce: 1.0,
-    camMode: 'COCKPIT',
+    camMode: 'CHASE',
     bingoWarned: false,
     winchesterWarned: false,
     gunCooldown: 0,
@@ -255,7 +249,6 @@
     lockTimer: 0
   };
 
-  // Düşmanlar (BANDIT), Mermiler, Füzeler, Partiküller
   const bandits = [];
   const projectiles = [];
   const particles = [];
@@ -284,7 +277,6 @@
       turnRate: (Math.random() - 0.5) * 0.5
     });
   }
-
   for (let i = 0; i < 5; i++) spawnBandit();
 
   function fireGun() {
@@ -308,11 +300,11 @@
     if (type === 'FOX-2') {
       if (player.fox2 <= 0) { speakRadio('FOX-2 tükendi!', 'warn'); return; }
       player.fox2--;
-      speakRadio('Fox Two! Isı güdümlü füze ateşlendi.');
+      speakRadio('Kaan Bir, Fox Two! Isı güdümlü füze ateşlendi.');
     } else {
       if (player.fox3 <= 0) { speakRadio('FOX-3 tükendi!', 'warn'); return; }
       player.fox3--;
-      speakRadio('Fox Three! Aktif radar füzesi yolda.');
+      speakRadio('Kaan Bir, Fox Three! Aktif radar füzesi yolda.');
     }
     const dx = Math.sin(player.yaw) * Math.cos(player.pitch);
     const dy = Math.sin(player.pitch);
@@ -371,46 +363,142 @@
     }
   }
 
-  // 3D Projeksiyon Yardımcısı
+  function drawKaanJet(cx, cy, roll, pitch, afterburner) {
+    ctx.save();
+    ctx.translate(cx, cy + pitch * 18);
+    ctx.rotate(roll * 0.65);
+
+    ctx.fillStyle = '#4e5d64';
+    ctx.strokeStyle = '#9be8ff';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(14, -8);
+    ctx.lineTo(68, 12);
+    ctx.lineTo(62, 22);
+    ctx.lineTo(24, 18);
+    ctx.lineTo(36, 30);
+    ctx.lineTo(16, 26);
+    ctx.lineTo(0, 20);
+    ctx.lineTo(-16, 26);
+    ctx.lineTo(-36, 30);
+    ctx.lineTo(-24, 18);
+    ctx.lineTo(-62, 22);
+    ctx.lineTo(-68, 12);
+    ctx.lineTo(-14, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#38464d';
+    ctx.beginPath();
+    ctx.moveTo(0, -20);
+    ctx.lineTo(10, 4);
+    ctx.lineTo(16, 20);
+    ctx.lineTo(-16, 20);
+    ctx.lineTo(-10, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#5c6e76';
+    ctx.strokeStyle = '#c2f3ff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(12, 8); ctx.lineTo(24, -14); ctx.lineTo(30, -10); ctx.lineTo(20, 18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-12, 8); ctx.lineTo(-24, -14); ctx.lineTo(-30, -10); ctx.lineTo(-20, 18);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = '#1b3e4f';
+    ctx.beginPath();
+    ctx.ellipse(0, -8, 5.5, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7ce8ff';
+    ctx.stroke();
+
+    ctx.fillStyle = '#1a1f24';
+    ctx.beginPath(); ctx.arc(-9, 23, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(9, 23, 5.5, 0, Math.PI * 2); ctx.fill();
+
+    if (afterburner) {
+      const flicker = 14 + Math.random() * 14;
+      for (const ex of [-9, 9]) {
+        const g = ctx.createRadialGradient(ex, 24, 1, ex, 24, flicker);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.35, '#ffbe0b');
+        g.addColorStop(0.7, '#ff5400');
+        g.addColorStop(1, 'rgba(255, 84, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ex, 25, flicker, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = 'rgba(0, 212, 255, 0.55)';
+      ctx.beginPath(); ctx.arc(-9, 23, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(9, 23, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = '#9eff8f';
+    ctx.font = 'bold 10px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('MMU KAAN', 0, 48);
+    ctx.textAlign = 'left';
+
+    ctx.restore();
+  }
+
+  function drawCockpitFrame() {
+    ctx.strokeStyle = 'rgba(25, 45, 40, 0.9)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, H); ctx.lineTo(W * 0.14, H * 0.35); ctx.lineTo(W * 0.28, 0);
+    ctx.moveTo(W, H); ctx.lineTo(W * 0.86, H * 0.35); ctx.lineTo(W * 0.72, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(8, 22, 18, 0.85)';
+    ctx.fillRect(W * 0.28, H - 36, W * 0.44, 36);
+    ctx.strokeStyle = '#39ff14';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(W * 0.28, H - 36, W * 0.44, 36);
+    ctx.fillStyle = '#9eff8f';
+    ctx.font = 'bold 12px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('MMU KAAN — KOKPİT HUD AKTİF', W / 2, H - 14);
+    ctx.textAlign = 'left';
+  }
+
   function project(wx, wy, wz) {
     const rx = wx - player.x;
     const ry = wy - player.y;
     const rz = wz - player.z;
 
-    // Yaw
     const cosY = Math.cos(-player.yaw), sinY = Math.sin(-player.yaw);
     const x1 = rx * cosY - rz * sinY;
     const z1 = rx * sinY + rz * cosY;
 
-    // Pitch
     const cosP = Math.cos(-player.pitch), sinP = Math.sin(-player.pitch);
     const y2 = ry * cosP - z1 * sinP;
     const z2 = ry * sinP + z1 * cosP;
 
-    // Roll
     const cosR = Math.cos(-player.roll), sinR = Math.sin(-player.roll);
     const x3 = x1 * cosR - y2 * sinR;
     const y3 = x1 * sinR + y2 * cosR;
 
-    const camZ = player.camMode === 'CHASE' ? z2 + 55 : z2;
+    const camZ = player.camMode === 'CHASE' ? z2 + 65 : z2;
     if (camZ <= 2) return null;
 
     const fov = Math.min(W, H) * 0.92;
     const scale = fov / camZ;
-    return {
-      sx: W / 2 + x3 * scale,
-      sy: H / 2 - y3 * scale,
-      scale,
-      dist: camZ
-    };
+    return { sx: W / 2 + x3 * scale, sy: H / 2 - y3 * scale, scale, dist: camZ };
   }
 
-  // İlk Telsiz Anonsu
-  speakRadio('Scramble! Hava sahası devriyesi başladı. Radar açık, Bandit aranıyor.');
+  speakRadio('Kaan Bir, Scramble! Hava sahası devriyesi başladı.');
 
   let lastTime = performance.now();
   function update(dt) {
-    // Kontroller
     const pitchInput = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
     const rollInput = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
     const yawInput = (keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0);
@@ -420,10 +508,8 @@
     player.roll += (rollInput * 1.15 - player.roll * 1.8) * dt;
     player.yaw += (yawInput * 0.95 + Math.sin(player.roll) * 1.05) * dt;
 
-    // G-Kuvveti hesabı
     player.gForce = 1 + Math.abs(pitchInput) * 3.8 + Math.abs(player.roll) * 2.1;
 
-    // Hız & Afterburner
     const afterburner = !!keys['shift'] && player.fuel > 0;
     const targetSpeed = afterburner ? 480 : 260;
     player.speed += (targetSpeed - player.speed) * dt * 2.5;
@@ -434,7 +520,6 @@
       speakRadio('Dikkat! Bingo Fuel. Yakıt kritik seviyede.', 'alert');
     }
 
-    // Hareket
     player.x += Math.sin(player.yaw) * Math.cos(player.pitch) * player.speed * dt;
     player.y += Math.sin(player.pitch) * player.speed * dt;
     player.z += Math.cos(player.yaw) * Math.cos(player.pitch) * player.speed * dt;
@@ -443,7 +528,6 @@
     if (player.gunCooldown > 0) player.gunCooldown -= dt;
     if (keys[' ']) fireGun();
 
-    // Düşman Güncelleme & Kilitlenme
     let bestTarget = null;
     let bestAngle = 0.28;
     for (let i = bandits.length - 1; i >= 0; i--) {
@@ -471,7 +555,6 @@
       player.lockTimer = 0;
     }
 
-    // Mermi & Füze Güncelleme
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const pr = projectiles[i];
       pr.life -= dt;
@@ -508,7 +591,6 @@
       if (hit || pr.life <= 0) projectiles.splice(i, 1);
     }
 
-    // Partiküller
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.life -= dt;
@@ -520,7 +602,6 @@
   }
 
   function draw() {
-    // Gökyüzü / Ufuk arka planı
     const grad = ctx.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, '#04141c');
     grad.addColorStop(0.55, '#0b2c2a');
@@ -528,11 +609,9 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Normal Map yüzey dokusu overlay
     ctx.fillStyle = normalPattern;
     ctx.fillRect(0, 0, W, H);
 
-    // 3D Zemin Izgarası
     ctx.strokeStyle = 'rgba(57, 255, 20, 0.16)';
     ctx.lineWidth = 1;
     const step = 200;
@@ -541,19 +620,14 @@
     for (let gx = -1200; gx <= 1200; gx += step) {
       const p1 = project(baseX + gx, 0, baseZ - 1200);
       const p2 = project(baseX + gx, 0, baseZ + 1200);
-      if (p1 && p2) {
-        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
-      }
+      if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke(); }
     }
     for (let gz = -1200; gz <= 1200; gz += step) {
       const p1 = project(baseX - 1200, 0, baseZ + gz);
       const p2 = project(baseX + 1200, 0, baseZ + gz);
-      if (p1 && p2) {
-        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
-      }
+      if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke(); }
     }
 
-    // Bulutlar
     for (const c of clouds) {
       const p = project(c.x, c.y, c.z);
       if (!p || p.dist > 2600) continue;
@@ -563,7 +637,6 @@
       ctx.fill();
     }
 
-    // Düşman Uçakları (BANDIT)
     for (const b of bandits) {
       const p = project(b.x, b.y, b.z);
       if (!p) continue;
@@ -571,7 +644,6 @@
       ctx.strokeStyle = b === player.lockTarget ? '#ff3b3b' : '#ffd447';
       ctx.lineWidth = b === player.lockTarget ? 2.5 : 1.5;
 
-      // Uçak silueti
       ctx.beginPath();
       ctx.moveTo(p.sx, p.sy - sz * 0.4);
       ctx.lineTo(p.sx + sz, p.sy);
@@ -580,7 +652,6 @@
       ctx.closePath();
       ctx.stroke();
 
-      // Kilit Kutusu
       const box = Math.max(18, sz * 1.4);
       ctx.strokeRect(p.sx - box, p.sy - box, box * 2, box * 2);
       ctx.fillStyle = b === player.lockTarget ? '#ff3b3b' : '#39ff14';
@@ -588,7 +659,6 @@
       ctx.fillText(`BANDIT-${b.id} [${(p.dist / 100).toFixed(1)} NM]`, p.sx - box, p.sy - box - 5);
     }
 
-    // Mermiler ve Füzeler
     for (const pr of projectiles) {
       const p = project(pr.x, pr.y, pr.z);
       if (!p) continue;
@@ -598,7 +668,6 @@
       ctx.fill();
     }
 
-    // Partiküller
     for (const pt of particles) {
       const p = project(pt.x, pt.y, pt.z);
       if (!p) continue;
@@ -610,24 +679,12 @@
       ctx.globalAlpha = 1;
     }
 
-    // Dış Kamera (Chase) Uçak Modeli
     if (player.camMode === 'CHASE') {
-      ctx.save();
-      ctx.translate(W / 2, H / 2 + 30);
-      ctx.rotate(player.roll * 0.6);
-      ctx.strokeStyle = '#39ff14';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -14); ctx.lineTo(52, 8); ctx.lineTo(0, 2); ctx.lineTo(-52, 8); ctx.closePath();
-      ctx.stroke();
-      if (keys['shift'] && player.fuel > 0) {
-        ctx.fillStyle = '#ff7b00';
-        ctx.beginPath(); ctx.arc(-10, 6, 7, 0, Math.PI * 2); ctx.arc(10, 6, 7, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
+      drawKaanJet(W / 2, H / 2 + 120, player.roll, player.pitch, !!keys['shift'] && player.fuel > 0);
+    } else {
+      drawCockpitFrame();
     }
 
-    // Merkez Nişangâh (HUD Reticle)
     ctx.strokeStyle = '#39ff14';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -637,23 +694,22 @@
     ctx.moveTo(W / 2, H / 2 - 28); ctx.lineTo(W / 2, H / 2 - 10);
     ctx.stroke();
 
-    // Sol / Sağ HUD Değerleri
     ctx.fillStyle = '#39ff14';
     ctx.font = 'bold 14px Courier New';
-    ctx.fillText(`SPD: ${Math.round(player.speed * 1.4)} KTS`, 24, 34);
-    ctx.fillText(`ALT: ${Math.round(player.y * 32)} FT`, 24, 56);
-    ctx.fillText(`G  : ${player.gForce.toFixed(1)} G`, 24, 78);
+    ctx.fillText(`AIRCRAFT: MMU KAAN`, 24, 34);
+    ctx.fillText(`SPD : ${Math.round(player.speed * 1.4)} KTS`, 24, 58);
+    ctx.fillText(`ALT : ${Math.round(player.y * 32)} FT`, 24, 80);
+    ctx.fillText(`G   : ${player.gForce.toFixed(1)} G`, 24, 102);
     ctx.fillStyle = player.fuel < 25 ? '#ff3b3b' : '#39ff14';
-    ctx.fillText(`FUEL: ${Math.round(player.fuel)}%${player.fuel < 25 ? ' [BINGO]' : ''}`, 24, 100);
+    ctx.fillText(`FUEL: ${Math.round(player.fuel)}%${player.fuel < 25 ? ' [BINGO]' : ''}`, 24, 124);
 
     ctx.fillStyle = '#39ff14';
-    ctx.fillText(`SPLASH: ${player.score}`, 24, 134);
-    ctx.fillText(`20MM  : ${player.gunAmmo}`, 24, 156);
-    ctx.fillText(`FOX-2 : ${player.fox2}`, 24, 178);
-    ctx.fillText(`FOX-3 : ${player.fox3}`, 24, 200);
-    ctx.fillText(`FLARE : ${player.flares}`, 24, 222);
+    ctx.fillText(`SPLASH: ${player.score}`, 24, 158);
+    ctx.fillText(`20MM  : ${player.gunAmmo}`, 24, 180);
+    ctx.fillText(`FOX-2 : ${player.fox2}`, 24, 202);
+    ctx.fillText(`FOX-3 : ${player.fox3}`, 24, 224);
+    ctx.fillText(`FLARE : ${player.flares}`, 24, 246);
 
-    // Dairesel RWR Radarı (Sol alt orta)
     const rx = 100, ry = H - 250, rr = 62;
     ctx.fillStyle = 'rgba(0, 20, 12, 0.7)';
     ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.fill();
