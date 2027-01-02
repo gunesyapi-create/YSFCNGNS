@@ -1,748 +1,160 @@
-<!DOCTYPE html>
+
+<!doctype html>
 <html lang="tr">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MMU KAAN 3D — Hava Hâkimiyeti</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-  html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    background: #020806; color: #39ff14;
-    font-family: 'Courier New', Courier, monospace;
-  }
-  canvas#gameCanvas {
-    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
-  }
-  #hudTopBar {
-    position: fixed; top: 10px; right: 12px; z-index: 20;
-    display: flex; gap: 8px;
-  }
-  .btnHud {
-    background: rgba(2, 20, 12, 0.85);
-    border: 1px solid #39ff14;
-    color: #39ff14;
-    padding: 6px 10px;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: bold;
-    cursor: pointer;
-    letter-spacing: 0.5px;
-  }
-  .btnHud:hover { background: #39ff14; color: #020806; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#080d16" />
+  <meta name="description" content="GÜNEŞ OPEN WORLD - tarayıcı tabanlı 3D açık dünya prototipi." />
 
-  #radioBox {
-    position: fixed; bottom: 14px; left: 14px; z-index: 15;
-    width: 340px; max-height: 150px; overflow: hidden;
-    background: rgba(0, 16, 10, 0.65);
-    border-left: 3px solid #39ff14;
-    padding: 8px 10px;
-    font-size: 11px; line-height: 1.45;
-    pointer-events: none;
-  }
-  #radioBox .title {
-    color: #9eff8f; font-weight: bold; margin-bottom: 4px;
-    border-bottom: 1px solid rgba(57,255,20,0.3); padding-bottom: 2px;
-  }
-  .radioLine { margin-bottom: 2px; }
-  .radioLine.alert { color: #ff4e4e; font-weight: bold; }
-  .radioLine.warn { color: #ffd447; }
+  <title>GÜNEŞ OPEN WORLD</title>
 
-  #glossaryPanel {
-    position: fixed; top: 48px; right: 12px; z-index: 30;
-    width: 330px; max-height: 82vh; overflow-y: auto;
-    background: rgba(2, 18, 12, 0.94);
-    border: 1px solid #39ff14;
-    padding: 12px;
-    font-size: 11.5px; line-height: 1.45;
-    display: none;
-  }
-  #glossaryPanel h3 {
-    font-size: 13px; margin-bottom: 8px;
-    border-bottom: 1px solid #39ff14; padding-bottom: 4px;
-    color: #9eff8f;
-  }
-  .termRow { margin-bottom: 6px; }
-  .termRow b { color: #ffd447; }
+  <link rel="stylesheet" href="style.css" />
 
-  #controlsHint {
-    position: fixed; bottom: 14px; right: 14px; z-index: 15;
-    background: rgba(0, 16, 10, 0.65);
-    border: 1px solid rgba(57,255,20,0.4);
-    padding: 7px 10px; font-size: 11px; line-height: 1.5;
-    pointer-events: none; text-align: right;
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
   }
-</style>
+  </script>
 </head>
+
 <body>
-
-<canvas id="gameCanvas"></canvas>
-
-<div id="hudTopBar">
-  <button class="btnHud" id="btnVoice">SES [V]: AÇIK</button>
-  <button class="btnHud" id="btnGlossary">TERİMLER [H]</button>
-  <button class="btnHud" id="btnCam">KAMERA [C]: DIŞ (KAAN)</button>
-</div>
-
-<div id="radioBox">
-  <div class="title">UHF TELSİZ AKIŞI — KAAN-1 / 254.0 MHz</div>
-  <div id="radioLog"></div>
-</div>
-
-<div id="controlsHint">
-  <b>W/S</b> Pitch | <b>A/D</b> Roll | <b>Q/E</b> Yaw<br>
-  <b>SHIFT</b> Afterburner | <b>SPACE</b> 20mm Top<br>
-  <b>F / 2</b> FOX-2 (IR) | <b>3</b> FOX-3 (Radar) | <b>X</b> Chaff/Flare
-</div>
-
-<div id="glossaryPanel">
-  <h3>HAVACILIK TERİMLERİ (BREVITY CODES)</h3>
-  <div class="termRow"><b>SCRAMBLE:</b> Acil kalkış ve önleme alarmı.</div>
-  <div class="termRow"><b>CAP:</b> Hava sahası devriyesi (Combat Air Patrol).</div>
-  <div class="termRow"><b>BOGEY:</b> Kimliği henüz belirlenmemiş hava unsuru.</div>
-  <div class="termRow"><b>BANDIT:</b> Düşman olduğu teyit edilmiş uçak.</div>
-  <div class="termRow"><b>BVR:</b> Görüş ötesi mesafeden radarla angajman.</div>
-  <div class="termRow"><b>WVR / DOGFIGHT:</b> Görsel menzilde yakın it dalaşı.</div>
-  <div class="termRow"><b>FOX-2:</b> Isı güdümlü (IR) füze atış anonsu.</div>
-  <div class="termRow"><b>FOX-3:</b> Aktif radar güdümlü füze atış anonsu.</div>
-  <div class="termRow"><b>SPLASH:</b> Hedefin düşürüldüğünün teyidi.</div>
-  <div class="termRow"><b>BINGO FUEL:</b> Üsse dönüş için minimum yakıt sınırı.</div>
-  <div class="termRow"><b>WINCHESTER:</b> Tüm mühimmatın tükendiği anonsu.</div>
-  <div class="termRow"><b>RWR:</b> Radar Uyarı Alıcısı (kilitlenme ikazı).</div>
-  <div class="termRow"><b>CHAFF / FLARE:</b> Radar ve ısı güdümlü füze şaşırtıcıları.</div>
-  <div class="termRow"><b>RTB:</b> Üsse dönüş (Return to Base).</div>
-</div>
-
-<script>
-(() => {
-  const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d');
-  const radioLog = document.getElementById('radioLog');
-  const glossaryPanel = document.getElementById('glossaryPanel');
-  const btnVoice = document.getElementById('btnVoice');
-  const btnGlossary = document.getElementById('btnGlossary');
-  const btnCam = document.getElementById('btnCam');
-
-  let W = window.innerWidth, H = window.innerHeight;
-  function resize() {
-    W = canvas.width = window.innerWidth;
-    H = canvas.height = window.innerHeight;
-  }
-  window.addEventListener('resize', resize);
-  resize();
-
-  const normCanvas = document.createElement('canvas');
-  normCanvas.width = 128; normCanvas.height = 128;
-  const nCtx = normCanvas.getContext('2d');
-  const imgData = nCtx.createImageData(128, 128);
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 128; x++) {
-      const i = (y * 128 + x) * 4;
-      imgData.data[i] = Math.sin(x * 0.25) * 40 + 128;
-      imgData.data[i + 1] = Math.cos(y * 0.25) * 40 + 128;
-      imgData.data[i + 2] = 220;
-      imgData.data[i + 3] = 24;
-    }
-  }
-  nCtx.putImageData(imgData, 0, 0);
-  const normalPattern = ctx.createPattern(normCanvas, 'repeat');
-
-  let audioCtx = null;
-  let voiceEnabled = true;
-  let audioUnlocked = false;
-
-  function unlockAudio() {
-    if (audioUnlocked) return;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC && !audioCtx) audioCtx = new AC();
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-      audioUnlocked = true;
-    } catch (e) {}
-  }
-
-  function playTone(freq, dur = 0.12, type = 'sawtooth', vol = 0.06) {
-    try {
-      if (!audioCtx || audioCtx.state !== 'running') return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + dur);
-    } catch (e) {}
-  }
-
-  function speakRadio(text, level = 'normal') {
-    const line = document.createElement('div');
-    line.className = 'radioLine' + (level === 'alert' ? ' alert' : level === 'warn' ? ' warn' : '');
-    line.textContent = '> ' + text;
-    radioLog.appendChild(line);
-    while (radioLog.children.length > 6) radioLog.removeChild(radioLog.firstChild);
-
-    if (!voiceEnabled) return;
-    try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'tr-TR';
-        u.rate = 1.08;
-        u.pitch = 0.95;
-        window.speechSynthesis.speak(u);
-      }
-    } catch (e) {}
-  }
-
-  const keys = {};
-  window.addEventListener('keydown', (e) => {
-    unlockAudio();
-    const k = e.key.toLowerCase();
-    keys[k] = true;
-    if (k === 'h') toggleGlossary();
-    if (k === 'v') toggleVoice();
-    if (k === 'c') toggleCam();
-    if (k === 'f' || k === '2') fireMissile('FOX-2');
-    if (k === '3') fireMissile('FOX-3');
-    if (k === 'x') deployCountermeasures();
-  });
-  window.addEventListener('keyup', (e) => {
-    keys[e.key.toLowerCase()] = false;
-  });
-  window.addEventListener('pointerdown', unlockAudio);
-
-  function toggleGlossary() {
-    glossaryPanel.style.display = (glossaryPanel.style.display === 'block') ? 'none' : 'block';
-  }
-  function toggleVoice() {
-    voiceEnabled = !voiceEnabled;
-    btnVoice.textContent = `SES [V]: ${voiceEnabled ? 'AÇIK' : 'KAPALI'}`;
-  }
-  function toggleCam() {
-    player.camMode = player.camMode === 'CHASE' ? 'COCKPIT' : 'CHASE';
-    btnCam.textContent = `KAMERA [C]: ${player.camMode === 'CHASE' ? 'DIŞ (KAAN)' : 'KOKPİT'}`;
-  }
-
-  btnGlossary.addEventListener('click', (e) => { e.stopPropagation(); toggleGlossary(); });
-  btnVoice.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); toggleVoice(); });
-  btnCam.addEventListener('click', (e) => { e.stopPropagation(); toggleCam(); });
-
-  const player = {
-    x: 0, y: 320, z: 0,
-    yaw: 0, pitch: 0, roll: 0,
-    speed: 260,
-    fuel: 100,
-    gunAmmo: 500,
-    fox2: 4,
-    fox3: 4,
-    flares: 16,
-    score: 0,
-    gForce: 1.0,
-    camMode: 'CHASE',
-    bingoWarned: false,
-    winchesterWarned: false,
-    gunCooldown: 0,
-    lockTarget: null,
-    lockTimer: 0
-  };
-
-  const bandits = [];
-  const projectiles = [];
-  const particles = [];
-  const clouds = [];
-
-  for (let i = 0; i < 45; i++) {
-    clouds.push({
-      x: (Math.random() - 0.5) * 3200,
-      y: 260 + Math.random() * 480,
-      z: (Math.random() - 0.5) * 3200,
-      r: 35 + Math.random() * 75
-    });
-  }
-
-  function spawnBandit() {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 700 + Math.random() * 900;
-    bandits.push({
-      id: Math.floor(10 + Math.random() * 89),
-      x: player.x + Math.sin(angle) * dist,
-      y: 180 + Math.random() * 340,
-      z: player.z + Math.cos(angle) * dist,
-      yaw: angle + Math.PI,
-      speed: 140 + Math.random() * 70,
-      hp: 100,
-      turnRate: (Math.random() - 0.5) * 0.5
-    });
-  }
-  for (let i = 0; i < 5; i++) spawnBandit();
-
-  function fireGun() {
-    if (player.gunAmmo <= 0 || player.gunCooldown > 0) return;
-    player.gunAmmo--;
-    player.gunCooldown = 0.06;
-    const dx = Math.sin(player.yaw) * Math.cos(player.pitch);
-    const dy = Math.sin(player.pitch);
-    const dz = Math.cos(player.yaw) * Math.cos(player.pitch);
-    projectiles.push({
-      type: 'BULLET',
-      x: player.x + dx * 20, y: player.y + dy * 20 - 3, z: player.z + dz * 20,
-      vx: dx * 950, vy: dy * 950, vz: dz * 950,
-      life: 1.6
-    });
-    playTone(210 + Math.random() * 60, 0.04, 'square', 0.035);
-    checkWinchester();
-  }
-
-  function fireMissile(type) {
-    if (type === 'FOX-2') {
-      if (player.fox2 <= 0) { speakRadio('FOX-2 tükendi!', 'warn'); return; }
-      player.fox2--;
-      speakRadio('Kaan Bir, Fox Two! Isı güdümlü füze ateşlendi.');
-    } else {
-      if (player.fox3 <= 0) { speakRadio('FOX-3 tükendi!', 'warn'); return; }
-      player.fox3--;
-      speakRadio('Kaan Bir, Fox Three! Aktif radar füzesi yolda.');
-    }
-    const dx = Math.sin(player.yaw) * Math.cos(player.pitch);
-    const dy = Math.sin(player.pitch);
-    const dz = Math.cos(player.yaw) * Math.cos(player.pitch);
-    projectiles.push({
-      type,
-      target: player.lockTarget,
-      x: player.x + dx * 25, y: player.y + dy * 25 - 6, z: player.z + dz * 25,
-      vx: dx * 520, vy: dy * 520, vz: dz * 520,
-      speed: type === 'FOX-3' ? 760 : 650,
-      life: 6.0
-    });
-    playTone(type === 'FOX-3' ? 520 : 410, 0.25, 'sawtooth', 0.07);
-    checkWinchester();
-  }
-
-  function deployCountermeasures() {
-    if (player.flares <= 0) { speakRadio('Chaff ve Flare tükendi!', 'warn'); return; }
-    player.flares--;
-    speakRadio('Chaff ve Flare bırakıldı.');
-    playTone(760, 0.14, 'triangle', 0.05);
-    for (let i = 0; i < 14; i++) {
-      particles.push({
-        x: player.x + (Math.random() - 0.5) * 16,
-        y: player.y - 6,
-        z: player.z - Math.cos(player.yaw) * 12,
-        vx: (Math.random() - 0.5) * 90,
-        vy: -20 - Math.random() * 40,
-        vz: (Math.random() - 0.5) * 90,
-        life: 1.5 + Math.random(),
-        color: '#ffe066',
-        size: 6
-      });
-    }
-  }
-
-  function checkWinchester() {
-    if (player.gunAmmo === 0 && player.fox2 === 0 && player.fox3 === 0 && !player.winchesterWarned) {
-      player.winchesterWarned = true;
-      speakRadio('Winchester! Tüm mühimmat tükendi, RTB öneriliyor.', 'alert');
-    }
-  }
-
-  function createExplosion(x, y, z) {
-    playTone(95, 0.35, 'sawtooth', 0.12);
-    for (let i = 0; i < 28; i++) {
-      particles.push({
-        x, y, z,
-        vx: (Math.random() - 0.5) * 260,
-        vy: (Math.random() - 0.5) * 260,
-        vz: (Math.random() - 0.5) * 260,
-        life: 0.7 + Math.random() * 0.9,
-        color: Math.random() > 0.4 ? '#ff6b35' : '#ffe66d',
-        size: 8 + Math.random() * 14
-      });
-    }
-  }
-
-  function drawKaanJet(cx, cy, roll, pitch, afterburner) {
-    ctx.save();
-    ctx.translate(cx, cy + pitch * 18);
-    ctx.rotate(roll * 0.65);
-
-    ctx.fillStyle = '#4e5d64';
-    ctx.strokeStyle = '#9be8ff';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(14, -8);
-    ctx.lineTo(68, 12);
-    ctx.lineTo(62, 22);
-    ctx.lineTo(24, 18);
-    ctx.lineTo(36, 30);
-    ctx.lineTo(16, 26);
-    ctx.lineTo(0, 20);
-    ctx.lineTo(-16, 26);
-    ctx.lineTo(-36, 30);
-    ctx.lineTo(-24, 18);
-    ctx.lineTo(-62, 22);
-    ctx.lineTo(-68, 12);
-    ctx.lineTo(-14, -8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#38464d';
-    ctx.beginPath();
-    ctx.moveTo(0, -20);
-    ctx.lineTo(10, 4);
-    ctx.lineTo(16, 20);
-    ctx.lineTo(-16, 20);
-    ctx.lineTo(-10, 4);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#5c6e76';
-    ctx.strokeStyle = '#c2f3ff';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(12, 8); ctx.lineTo(24, -14); ctx.lineTo(30, -10); ctx.lineTo(20, 18);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(-12, 8); ctx.lineTo(-24, -14); ctx.lineTo(-30, -10); ctx.lineTo(-20, 18);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = '#1b3e4f';
-    ctx.beginPath();
-    ctx.ellipse(0, -8, 5.5, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#7ce8ff';
-    ctx.stroke();
-
-    ctx.fillStyle = '#1a1f24';
-    ctx.beginPath(); ctx.arc(-9, 23, 5.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(9, 23, 5.5, 0, Math.PI * 2); ctx.fill();
-
-    if (afterburner) {
-      const flicker = 14 + Math.random() * 14;
-      for (const ex of [-9, 9]) {
-        const g = ctx.createRadialGradient(ex, 24, 1, ex, 24, flicker);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.35, '#ffbe0b');
-        g.addColorStop(0.7, '#ff5400');
-        g.addColorStop(1, 'rgba(255, 84, 0, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(ex, 25, flicker, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      ctx.fillStyle = 'rgba(0, 212, 255, 0.55)';
-      ctx.beginPath(); ctx.arc(-9, 23, 3.5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(9, 23, 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-
-    ctx.fillStyle = '#9eff8f';
-    ctx.font = 'bold 10px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText('MMU KAAN', 0, 48);
-    ctx.textAlign = 'left';
-
-    ctx.restore();
-  }
-
-  function drawCockpitFrame() {
-    ctx.strokeStyle = 'rgba(25, 45, 40, 0.9)';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(0, H); ctx.lineTo(W * 0.14, H * 0.35); ctx.lineTo(W * 0.28, 0);
-    ctx.moveTo(W, H); ctx.lineTo(W * 0.86, H * 0.35); ctx.lineTo(W * 0.72, 0);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(8, 22, 18, 0.85)';
-    ctx.fillRect(W * 0.28, H - 36, W * 0.44, 36);
-    ctx.strokeStyle = '#39ff14';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(W * 0.28, H - 36, W * 0.44, 36);
-    ctx.fillStyle = '#9eff8f';
-    ctx.font = 'bold 12px Courier New';
-    ctx.textAlign = 'center';
-    ctx.fillText('MMU KAAN — KOKPİT HUD AKTİF', W / 2, H - 14);
-    ctx.textAlign = 'left';
-  }
-
-  function project(wx, wy, wz) {
-    const rx = wx - player.x;
-    const ry = wy - player.y;
-    const rz = wz - player.z;
-
-    const cosY = Math.cos(-player.yaw), sinY = Math.sin(-player.yaw);
-    const x1 = rx * cosY - rz * sinY;
-    const z1 = rx * sinY + rz * cosY;
-
-    const cosP = Math.cos(-player.pitch), sinP = Math.sin(-player.pitch);
-    const y2 = ry * cosP - z1 * sinP;
-    const z2 = ry * sinP + z1 * cosP;
-
-    const cosR = Math.cos(-player.roll), sinR = Math.sin(-player.roll);
-    const x3 = x1 * cosR - y2 * sinR;
-    const y3 = x1 * sinR + y2 * cosR;
-
-    const camZ = player.camMode === 'CHASE' ? z2 + 65 : z2;
-    if (camZ <= 2) return null;
-
-    const fov = Math.min(W, H) * 0.92;
-    const scale = fov / camZ;
-    return { sx: W / 2 + x3 * scale, sy: H / 2 - y3 * scale, scale, dist: camZ };
-  }
-
-  speakRadio('Kaan Bir, Scramble! Hava sahası devriyesi başladı.');
-
-  let lastTime = performance.now();
-  function update(dt) {
-    const pitchInput = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
-    const rollInput = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
-    const yawInput = (keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0);
-
-    player.pitch += pitchInput * 1.35 * dt;
-    player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch));
-    player.roll += (rollInput * 1.15 - player.roll * 1.8) * dt;
-    player.yaw += (yawInput * 0.95 + Math.sin(player.roll) * 1.05) * dt;
-
-    player.gForce = 1 + Math.abs(pitchInput) * 3.8 + Math.abs(player.roll) * 2.1;
-
-    const afterburner = !!keys['shift'] && player.fuel > 0;
-    const targetSpeed = afterburner ? 480 : 260;
-    player.speed += (targetSpeed - player.speed) * dt * 2.5;
-    player.fuel = Math.max(0, player.fuel - (afterburner ? 1.8 : 0.35) * dt);
-
-    if (player.fuel < 25 && !player.bingoWarned) {
-      player.bingoWarned = true;
-      speakRadio('Dikkat! Bingo Fuel. Yakıt kritik seviyede.', 'alert');
-    }
-
-    player.x += Math.sin(player.yaw) * Math.cos(player.pitch) * player.speed * dt;
-    player.y += Math.sin(player.pitch) * player.speed * dt;
-    player.z += Math.cos(player.yaw) * Math.cos(player.pitch) * player.speed * dt;
-    if (player.y < 30) { player.y = 30; player.pitch = Math.max(0, player.pitch); }
-
-    if (player.gunCooldown > 0) player.gunCooldown -= dt;
-    if (keys[' ']) fireGun();
-
-    let bestTarget = null;
-    let bestAngle = 0.28;
-    for (let i = bandits.length - 1; i >= 0; i--) {
-      const b = bandits[i];
-      b.yaw += b.turnRate * dt;
-      b.x += Math.sin(b.yaw) * b.speed * dt;
-      b.z += Math.cos(b.yaw) * b.speed * dt;
-
-      const p = project(b.x, b.y, b.z);
-      if (p) {
-        const dx = (p.sx - W / 2) / (W / 2);
-        const dy = (p.sy - H / 2) / (H / 2);
-        const ang = Math.hypot(dx, dy);
-        if (ang < bestAngle && p.dist < 2200) {
-          bestAngle = ang;
-          bestTarget = b;
-        }
-      }
-    }
-    player.lockTarget = bestTarget;
-    if (bestTarget) {
-      player.lockTimer += dt;
-      if (Math.random() < 0.04) playTone(920, 0.03, 'sine', 0.02);
-    } else {
-      player.lockTimer = 0;
-    }
-
-    for (let i = projectiles.length - 1; i >= 0; i--) {
-      const pr = projectiles[i];
-      pr.life -= dt;
-      if (pr.type !== 'BULLET' && pr.target && bandits.includes(pr.target)) {
-        const dx = pr.target.x - pr.x;
-        const dy = pr.target.y - pr.y;
-        const dz = pr.target.z - pr.z;
-        const d = Math.hypot(dx, dy, dz) || 1;
-        pr.vx = (dx / d) * pr.speed;
-        pr.vy = (dy / d) * pr.speed;
-        pr.vz = (dz / d) * pr.speed;
-      }
-      pr.x += pr.vx * dt;
-      pr.y += pr.vy * dt;
-      pr.z += pr.vz * dt;
-
-      let hit = false;
-      for (let j = bandits.length - 1; j >= 0; j--) {
-        const b = bandits[j];
-        const dist = Math.hypot(b.x - pr.x, b.y - pr.y, b.z - pr.z);
-        if (dist < (pr.type === 'BULLET' ? 28 : 48)) {
-          b.hp -= (pr.type === 'BULLET' ? 35 : 100);
-          hit = true;
-          if (b.hp <= 0) {
-            createExplosion(b.x, b.y, b.z);
-            player.score++;
-            speakRadio(`Splash! Bandit ${b.id} düşürüldü.`);
-            bandits.splice(j, 1);
-            spawnBandit();
-          }
-          break;
-        }
-      }
-      if (hit || pr.life <= 0) projectiles.splice(i, 1);
-    }
-
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const pt = particles[i];
-      pt.life -= dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.z += pt.vz * dt;
-      if (pt.life <= 0) particles.splice(i, 1);
-    }
-  }
-
-  function draw() {
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#04141c');
-    grad.addColorStop(0.55, '#0b2c2a');
-    grad.addColorStop(1, '#04100b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.fillStyle = normalPattern;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.strokeStyle = 'rgba(57, 255, 20, 0.16)';
-    ctx.lineWidth = 1;
-    const step = 200;
-    const baseX = Math.floor(player.x / step) * step;
-    const baseZ = Math.floor(player.z / step) * step;
-    for (let gx = -1200; gx <= 1200; gx += step) {
-      const p1 = project(baseX + gx, 0, baseZ - 1200);
-      const p2 = project(baseX + gx, 0, baseZ + 1200);
-      if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke(); }
-    }
-    for (let gz = -1200; gz <= 1200; gz += step) {
-      const p1 = project(baseX - 1200, 0, baseZ + gz);
-      const p2 = project(baseX + 1200, 0, baseZ + gz);
-      if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke(); }
-    }
-
-    for (const c of clouds) {
-      const p = project(c.x, c.y, c.z);
-      if (!p || p.dist > 2600) continue;
-      ctx.fillStyle = 'rgba(180, 230, 225, 0.08)';
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, c.r * p.scale, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const b of bandits) {
-      const p = project(b.x, b.y, b.z);
-      if (!p) continue;
-      const sz = Math.max(8, 22 * p.scale);
-      ctx.strokeStyle = b === player.lockTarget ? '#ff3b3b' : '#ffd447';
-      ctx.lineWidth = b === player.lockTarget ? 2.5 : 1.5;
-
-      ctx.beginPath();
-      ctx.moveTo(p.sx, p.sy - sz * 0.4);
-      ctx.lineTo(p.sx + sz, p.sy);
-      ctx.lineTo(p.sx, p.sy + sz * 0.35);
-      ctx.lineTo(p.sx - sz, p.sy);
-      ctx.closePath();
-      ctx.stroke();
-
-      const box = Math.max(18, sz * 1.4);
-      ctx.strokeRect(p.sx - box, p.sy - box, box * 2, box * 2);
-      ctx.fillStyle = b === player.lockTarget ? '#ff3b3b' : '#39ff14';
-      ctx.font = '11px Courier New';
-      ctx.fillText(`BANDIT-${b.id} [${(p.dist / 100).toFixed(1)} NM]`, p.sx - box, p.sy - box - 5);
-    }
-
-    for (const pr of projectiles) {
-      const p = project(pr.x, pr.y, pr.z);
-      if (!p) continue;
-      ctx.fillStyle = pr.type === 'BULLET' ? '#ffe066' : '#ff4e4e';
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, pr.type === 'BULLET' ? 3 : 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const pt of particles) {
-      const p = project(pt.x, pt.y, pt.z);
-      if (!p) continue;
-      ctx.fillStyle = pt.color;
-      ctx.globalAlpha = Math.max(0, Math.min(1, pt.life));
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, Math.max(2, pt.size * p.scale), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-
-    if (player.camMode === 'CHASE') {
-      drawKaanJet(W / 2, H / 2 + 120, player.roll, player.pitch, !!keys['shift'] && player.fuel > 0);
-    } else {
-      drawCockpitFrame();
-    }
-
-    ctx.strokeStyle = '#39ff14';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(W / 2, H / 2, 16, 0, Math.PI * 2);
-    ctx.moveTo(W / 2 - 28, H / 2); ctx.lineTo(W / 2 - 10, H / 2);
-    ctx.moveTo(W / 2 + 10, H / 2); ctx.lineTo(W / 2 + 28, H / 2);
-    ctx.moveTo(W / 2, H / 2 - 28); ctx.lineTo(W / 2, H / 2 - 10);
-    ctx.stroke();
-
-    ctx.fillStyle = '#39ff14';
-    ctx.font = 'bold 14px Courier New';
-    ctx.fillText(`AIRCRAFT: MMU KAAN`, 24, 34);
-    ctx.fillText(`SPD : ${Math.round(player.speed * 1.4)} KTS`, 24, 58);
-    ctx.fillText(`ALT : ${Math.round(player.y * 32)} FT`, 24, 80);
-    ctx.fillText(`G   : ${player.gForce.toFixed(1)} G`, 24, 102);
-    ctx.fillStyle = player.fuel < 25 ? '#ff3b3b' : '#39ff14';
-    ctx.fillText(`FUEL: ${Math.round(player.fuel)}%${player.fuel < 25 ? ' [BINGO]' : ''}`, 24, 124);
-
-    ctx.fillStyle = '#39ff14';
-    ctx.fillText(`SPLASH: ${player.score}`, 24, 158);
-    ctx.fillText(`20MM  : ${player.gunAmmo}`, 24, 180);
-    ctx.fillText(`FOX-2 : ${player.fox2}`, 24, 202);
-    ctx.fillText(`FOX-3 : ${player.fox3}`, 24, 224);
-    ctx.fillText(`FLARE : ${player.flares}`, 24, 246);
-
-    const rx = 100, ry = H - 250, rr = 62;
-    ctx.fillStyle = 'rgba(0, 20, 12, 0.7)';
-    ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#39ff14';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(rx, ry, rr * 0.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#9eff8f';
-    ctx.font = '10px Courier New';
-    ctx.fillText('RWR', rx - 10, ry - rr - 6);
-
-    for (const b of bandits) {
-      const dx = b.x - player.x;
-      const dz = b.z - player.z;
-      const dist = Math.hypot(dx, dz);
-      const scale = Math.min(1, dist / 1800) * (rr - 6);
-      const ang = Math.atan2(dx, dz) - player.yaw;
-      const bx = rx + Math.sin(ang) * scale;
-      const by = ry - Math.cos(ang) * scale;
-      ctx.fillStyle = b === player.lockTarget ? '#ff3b3b' : '#ffd447';
-      ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    update(dt);
-    draw();
-    requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop);
-})();
-</script>
+  <div id="game"></div>
+
+  <div id="loading" class="overlay">
+    <div class="loader-mark">G</div>
+    <div class="loading-title">GÜNEŞ <span>OPEN WORLD</span></div>
+    <div class="loading-track"><i></i></div>
+    <small>ŞEHİR OLUŞTURULUYOR</small>
+  </div>
+
+  <div id="menu" class="overlay menu hidden">
+    <div class="menu-card">
+      <div class="eyebrow">BROWSER OPEN WORLD EXPERIENCE</div>
+      <h1>GÜNEŞ <span>OPEN WORLD</span></h1>
+      <p>Şehri keşfet. Direksiyona geç. Kendi yolunu çiz.</p>
+      <button id="startBtn" class="primary">
+        OYUNA BAŞLA <b>→</b>
+      </button>
+      <div class="menu-foot">EARLY ACCESS · BUILD 0.1.0</div>
+    </div>
+  </div>
+
+  <div id="hud" class="hud hidden">
+
+    <div class="top-left">
+      <div class="brand">GÜNEŞ<span> / OPEN WORLD</span></div>
+      <div class="location">
+        <i></i>
+        <span id="district">MERKEZİ İŞ ALANI</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <div class="time-box">
+        <span id="weatherIcon">☀</span>
+        <div>
+          <strong id="clock">08:00</strong>
+          <small id="weather">AÇIK HAVA</small>
+        </div>
+      </div>
+
+      <div class="money">
+        <small>BANKA</small>
+        <strong>₺ 25.000</strong>
+      </div>
+    </div>
+
+    <div class="bottom-left">
+      <div class="status-line">
+        <span>DAYANIKLILIK</span>
+        <div class="bar"><i id="stamina"></i></div>
+      </div>
+
+      <div class="status-line">
+        <span>SAĞLIK</span>
+        <div class="bar health"><i></i></div>
+      </div>
+    </div>
+
+    <div class="bottom-center">
+      <div id="vehicleInfo" class="vehicle-info hidden">
+        <strong>SPORT COUPE</strong>
+        <span><b id="speed">000</b> KM/H</span>
+      </div>
+
+      <div class="hint" id="hint">
+        WASD HAREKET
+        <span>·</span>
+        SHIFT KOŞ
+        <span>·</span>
+        F ARACA BİN
+      </div>
+    </div>
+
+    <div class="minimap-wrap">
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <div class="map-label">GÜNEŞ CITY</div>
+    </div>
+
+    <button id="settingsBtn" class="settings-button" aria-label="Ayarlar">
+      ⚙
+    </button>
+  </div>
+
+  <div id="settings" class="settings-panel hidden">
+    <div class="settings-head">
+      <strong>GRAFİK AYARLARI</strong>
+      <button id="closeSettings">✕</button>
+    </div>
+
+    <label>
+      GÖRSEL KALİTE
+      <select id="quality">
+        <option value="ultra">Ultra</option>
+        <option value="extreme">Extreme</option>
+        <option value="cinematic">Cinematic</option>
+        <option value="performance">Performance</option>
+      </select>
+    </label>
+
+    <label>
+      GÖRÜŞ MESAFESİ
+      <input id="distance" type="range" min="500" max="1800" step="100" value="1200">
+    </label>
+
+    <label class="toggle-row">
+      BLOOM
+      <input id="bloomToggle" type="checkbox" checked>
+    </label>
+
+    <label class="toggle-row">
+      SSAO
+      <input id="ssaoToggle" type="checkbox" checked>
+    </label>
+
+    <p class="settings-note">
+      Yüksek kalite GPU yükünü artırır.
+      Mobil cihazlarda Performance önerilir.
+    </p>
+  </div>
+
+  <div id="mobileControls" class="mobile-controls hidden">
+    <div id="joystick" class="joystick">
+      <div id="stick"></div>
+    </div>
+
+    <div class="mobile-actions">
+      <button id="mobileRun">KOŞ</button>
+      <button id="mobileEnter">ARACA BİN</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="game.js"></script>
 </body>
 </html>
