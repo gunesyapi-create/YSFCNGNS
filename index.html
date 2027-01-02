@@ -1,160 +1,348 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <meta name="theme-color" content="#080d16" />
-  <meta name="description" content="GÜNEŞ OPEN WORLD - tarayıcı tabanlı 3D açık dünya prototipi." />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
-  <title>GÜNEŞ OPEN WORLD</title>
+    <meta name="theme-color" content="#080d16">
+    <meta name="description" content="GÜNEŞ OPEN WORLD - 3D Open World Experience">
 
-  <link rel="stylesheet" href="style.css" />
+    <title>GÜNEŞ OPEN WORLD</title>
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    <link rel="stylesheet" href="./style.css">
+
+    <!-- THREE.JS + WEBGPU + TSL + RAPIER -->
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+            "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.webgpu.js",
+            "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.tsl.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+            "rapier": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+        }
     }
-  }
-  </script>
+    </script>
 </head>
 
 <body>
-  <div id="game"></div>
 
-  <div id="loading" class="overlay">
-    <div class="loader-mark">G</div>
-    <div class="loading-title">GÜNEŞ <span>OPEN WORLD</span></div>
-    <div class="loading-track"><i></i></div>
-    <small>ŞEHİR OLUŞTURULUYOR</small>
-  </div>
+    <!-- GAME CANVAS -->
 
-  <div id="menu" class="overlay menu hidden">
-    <div class="menu-card">
-      <div class="eyebrow">BROWSER OPEN WORLD EXPERIENCE</div>
-      <h1>GÜNEŞ <span>OPEN WORLD</span></h1>
-      <p>Şehri keşfet. Direksiyona geç. Kendi yolunu çiz.</p>
-      <button id="startBtn" class="primary">
-        OYUNA BAŞLA <b>→</b>
-      </button>
-      <div class="menu-foot">EARLY ACCESS · BUILD 0.1.0</div>
-    </div>
-  </div>
+    <main id="game"></main>
 
-  <div id="hud" class="hud hidden">
+    <!-- LOADING SCREEN -->
 
-    <div class="top-left">
-      <div class="brand">GÜNEŞ<span> / OPEN WORLD</span></div>
-      <div class="location">
-        <i></i>
-        <span id="district">MERKEZİ İŞ ALANI</span>
-      </div>
-    </div>
+    <section id="loading" class="overlay">
 
-    <div class="top-right">
-      <div class="time-box">
-        <span id="weatherIcon">☀</span>
-        <div>
-          <strong id="clock">08:00</strong>
-          <small id="weather">AÇIK HAVA</small>
+        <div class="loader-mark">G</div>
+
+        <h1 class="loading-title">
+            GÜNEŞ
+            <span>OPEN WORLD</span>
+        </h1>
+
+        <div class="loading-track">
+            <i id="loadingProgress"></i>
         </div>
-      </div>
 
-      <div class="money">
-        <small>BANKA</small>
-        <strong>₺ 25.000</strong>
-      </div>
+        <small id="loadingText">
+            ENGINE INITIALIZING
+        </small>
+
+    </section>
+
+    <!-- MAIN MENU -->
+
+    <section id="menu" class="overlay menu hidden">
+
+        <div class="menu-card">
+
+            <div class="eyebrow">
+                NEXT GENERATION OPEN WORLD
+            </div>
+
+            <h1>
+                GÜNEŞ
+                <span>OPEN WORLD</span>
+            </h1>
+
+            <p>
+                Explore the city.
+                Experience the world.
+                Create your own story.
+            </p>
+
+            <button id="startBtn" class="primary">
+                OYUNA BAŞLA
+                <b>→</b>
+            </button>
+
+            <div class="menu-foot">
+                EARLY ACCESS · BUILD 0.3.0
+            </div>
+
+        </div>
+
+    </section>
+
+    <!-- GAME HUD -->
+
+    <section id="hud" class="hud hidden">
+
+        <div class="top-left">
+
+            <div class="brand">
+                GÜNEŞ
+                <span>/ OPEN WORLD</span>
+            </div>
+
+            <div class="location">
+                <i></i>
+                <span id="district">
+                    CITY CENTER
+                </span>
+            </div>
+
+        </div>
+
+        <div class="top-right">
+
+            <div class="time-box">
+
+                <span id="weatherIcon">☀</span>
+
+                <div>
+                    <strong id="clock">08:00</strong>
+                    <small id="weather">CLEAR WEATHER</small>
+                </div>
+
+            </div>
+
+            <div class="money">
+
+                <small>BANK</small>
+                <strong id="money">₺ 25.000</strong>
+
+            </div>
+
+        </div>
+
+        <!-- PLAYER STATUS -->
+
+        <div class="bottom-left">
+
+            <div class="status-line">
+                <span>STAMINA</span>
+                <div class="bar">
+                    <i id="stamina" style="width:100%"></i>
+                </div>
+            </div>
+
+            <div class="status-line">
+                <span>HEALTH</span>
+                <div class="bar health">
+                    <i id="health" style="width:100%"></i>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- VEHICLE HUD -->
+
+        <div class="bottom-center">
+
+            <div id="vehicleInfo" class="vehicle-info hidden">
+
+                <strong id="vehicleName">
+                    SPORT COUPE
+                </strong>
+
+                <span>
+                    <b id="speed">000</b>
+                    KM/H
+                </span>
+
+            </div>
+
+            <div id="hint" class="hint">
+                WASD MOVE
+                <span>·</span>
+                SHIFT RUN
+                <span>·</span>
+                F VEHICLE
+            </div>
+
+        </div>
+
+        <!-- MINIMAP -->
+
+        <div class="minimap-wrap">
+
+            <canvas
+                id="minimap"
+                width="240"
+                height="240">
+            </canvas>
+
+            <div class="map-label">
+                GÜNEŞ CITY
+            </div>
+
+        </div>
+
+        <!-- SETTINGS BUTTON -->
+
+        <button
+            id="settingsBtn"
+            class="settings-button"
+            aria-label="Settings">
+
+            ⚙
+
+        </button>
+
+    </section>
+
+    <!-- GRAPHICS SETTINGS -->
+
+    <section id="settings" class="settings-panel hidden">
+
+        <div class="settings-head">
+
+            <strong>GRAPHICS SETTINGS</strong>
+
+            <button id="closeSettings">
+                ✕
+            </button>
+
+        </div>
+
+        <label>
+            GRAPHICS QUALITY
+
+            <select id="quality">
+
+                <option value="ultra">ULTRA QUALITY</option>
+                <option value="extreme">EXTREME</option>
+                <option value="cinematic">CINEMATIC</option>
+                <option value="performance">PERFORMANCE</option>
+
+            </select>
+        </label>
+
+        <label>
+            RENDER DISTANCE
+
+            <input
+                id="distance"
+                type="range"
+                min="300"
+                max="2000"
+                step="100"
+                value="1200">
+        </label>
+
+        <label class="toggle-row">
+            BLOOM
+
+            <input
+                id="bloomToggle"
+                type="checkbox"
+                checked>
+        </label>
+
+        <label class="toggle-row">
+            SCREEN SPACE AO
+
+            <input
+                id="ssaoToggle"
+                type="checkbox"
+                checked>
+        </label>
+
+        <label class="toggle-row">
+            DYNAMIC REFLECTIONS
+
+            <input
+                id="reflectionsToggle"
+                type="checkbox"
+                checked>
+        </label>
+
+        <label class="toggle-row">
+            WATER RENDERING
+
+            <input
+                id="waterToggle"
+                type="checkbox"
+                checked>
+        </label>
+
+        <label class="toggle-row">
+            SHADOW MAPPING
+
+            <input
+                id="shadowsToggle"
+                type="checkbox"
+                checked>
+        </label>
+
+        <label class="toggle-row">
+            TRAFFIC AI
+
+            <input
+                id="trafficToggle"
+                type="checkbox"
+                checked>
+        </label>
+
+        <p class="settings-note">
+            Advanced rendering options.
+            Performance depends on GPU and browser support.
+        </p>
+
+    </section>
+
+    <!-- MOBILE CONTROLS -->
+
+    <section id="mobileControls" class="mobile-controls hidden">
+
+        <div id="joystick" class="joystick">
+
+            <div id="stick"></div>
+
+        </div>
+
+        <div class="mobile-actions">
+
+            <button id="mobileRun">
+                RUN
+            </button>
+
+            <button id="mobileEnter">
+                VEHICLE
+            </button>
+
+        </div>
+
+    </section>
+
+    <!-- NOTIFICATIONS -->
+
+    <div id="toast" class="toast"></div>
+
+    <!-- ENGINE STATUS -->
+
+    <div id="engineStatus" class="engine-status hidden">
+        ENGINE INITIALIZED
     </div>
 
-    <div class="bottom-left">
-      <div class="status-line">
-        <span>DAYANIKLILIK</span>
-        <div class="bar"><i id="stamina"></i></div>
-      </div>
+    <!-- GAME ENGINE -->
 
-      <div class="status-line">
-        <span>SAĞLIK</span>
-        <div class="bar health"><i></i></div>
-      </div>
-    </div>
+    <script type="module" src="./game.js"></script>
 
-    <div class="bottom-center">
-      <div id="vehicleInfo" class="vehicle-info hidden">
-        <strong>SPORT COUPE</strong>
-        <span><b id="speed">000</b> KM/H</span>
-      </div>
-
-      <div class="hint" id="hint">
-        WASD HAREKET
-        <span>·</span>
-        SHIFT KOŞ
-        <span>·</span>
-        F ARACA BİN
-      </div>
-    </div>
-
-    <div class="minimap-wrap">
-      <canvas id="minimap" width="180" height="180"></canvas>
-      <div class="map-label">GÜNEŞ CITY</div>
-    </div>
-
-    <button id="settingsBtn" class="settings-button" aria-label="Ayarlar">
-      ⚙
-    </button>
-  </div>
-
-  <div id="settings" class="settings-panel hidden">
-    <div class="settings-head">
-      <strong>GRAFİK AYARLARI</strong>
-      <button id="closeSettings">✕</button>
-    </div>
-
-    <label>
-      GÖRSEL KALİTE
-      <select id="quality">
-        <option value="ultra">Ultra</option>
-        <option value="extreme">Extreme</option>
-        <option value="cinematic">Cinematic</option>
-        <option value="performance">Performance</option>
-      </select>
-    </label>
-
-    <label>
-      GÖRÜŞ MESAFESİ
-      <input id="distance" type="range" min="500" max="1800" step="100" value="1200">
-    </label>
-
-    <label class="toggle-row">
-      BLOOM
-      <input id="bloomToggle" type="checkbox" checked>
-    </label>
-
-    <label class="toggle-row">
-      SSAO
-      <input id="ssaoToggle" type="checkbox" checked>
-    </label>
-
-    <p class="settings-note">
-      Yüksek kalite GPU yükünü artırır.
-      Mobil cihazlarda Performance önerilir.
-    </p>
-  </div>
-
-  <div id="mobileControls" class="mobile-controls hidden">
-    <div id="joystick" class="joystick">
-      <div id="stick"></div>
-    </div>
-
-    <div class="mobile-actions">
-      <button id="mobileRun">KOŞ</button>
-      <button id="mobileEnter">ARACA BİN</button>
-    </div>
-  </div>
-
-  <div id="toast" class="toast"></div>
-
-  <script type="module" src="game.js"></script>
 </body>
 </html>
