@@ -8,55 +8,66 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-// ======================================================
+// ============================================================
 // GÜNEŞ OPEN WORLD
-// BUILD 0.1.0
-// THREE.JS PROCEDURAL OPEN WORLD ENGINE
-// ======================================================
+// BUILD 0.1.1
+// THREE.JS | PROCEDURAL OPEN WORLD
+// ============================================================
 
 const $ = (id) => document.getElementById(id);
 
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const clamp = (value, min, max) =>
+  Math.max(min, Math.min(max, value));
 
-const lerp = (a, b, t) => a + (b - a) * t;
+const lerp = (a, b, t) =>
+  a + (b - a) * t;
 
-const random = (min, max) => min + Math.random() * (max - min);
+const random = (min, max) =>
+  min + Math.random() * (max - min);
+
+// ============================================================
+// SCENE
+// ============================================================
 
 const scene = new THREE.Scene();
 
-scene.background = new THREE.Color(0x91b9d8);
-scene.fog = new THREE.FogExp2(0x91b9d8, 0.00075);
+const skyColor = new THREE.Color(0x91b9d8);
+const nightColor = new THREE.Color(0x071322);
 
-// ======================================================
+scene.background = skyColor.clone();
+scene.fog = new THREE.FogExp2(skyColor, 0.00075);
+
+// ============================================================
 // RENDERER
-// ======================================================
+// ============================================================
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
+  alpha: false,
   powerPreference: "high-performance"
 });
 
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(
+  window.innerWidth,
+  window.innerHeight
+);
 
 renderer.setPixelRatio(
-  Math.min(window.devicePixelRatio, 1.5)
+  Math.min(window.devicePixelRatio || 1, 1.5)
 );
 
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-renderer.info.autoReset = true;
-
 $("game").appendChild(renderer.domElement);
 
-// ======================================================
+// ============================================================
 // CAMERA
-// ======================================================
+// ============================================================
 
 const camera = new THREE.PerspectiveCamera(
   65,
@@ -67,31 +78,76 @@ const camera = new THREE.PerspectiveCamera(
 
 camera.position.set(0, 5, 11);
 
-// ======================================================
-// ENVIRONMENT MAP
-// ======================================================
+// ============================================================
+// ENVIRONMENT
+// ============================================================
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 
-const environment = new RoomEnvironment();
+const environmentScene = new RoomEnvironment();
 
-scene.environment = pmremGenerator.fromScene(
-  environment,
+const environmentTexture = pmremGenerator.fromScene(
+  environmentScene,
   0.04
 ).texture;
 
-environment.dispose();
+scene.environment = environmentTexture;
+
+environmentScene.dispose();
 pmremGenerator.dispose();
 
-// ======================================================
+// ============================================================
+// LIGHTING
+// ============================================================
+
+const hemisphereLight = new THREE.HemisphereLight(
+  0xc6e2ff,
+  0x414b42,
+  1.8
+);
+
+scene.add(hemisphereLight);
+
+const ambientLight = new THREE.AmbientLight(
+  0xffffff,
+  0.32
+);
+
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(
+  0xffedcf,
+  2.2
+);
+
+sunLight.position.set(150, 250, 100);
+sunLight.castShadow = true;
+
+sunLight.shadow.mapSize.set(2048, 2048);
+
+sunLight.shadow.camera.left = -250;
+sunLight.shadow.camera.right = 250;
+sunLight.shadow.camera.top = 250;
+sunLight.shadow.camera.bottom = -250;
+
+sunLight.shadow.camera.near = 1;
+sunLight.shadow.camera.far = 700;
+
+sunLight.shadow.bias = -0.0002;
+sunLight.shadow.normalBias = 0.025;
+
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// ============================================================
 // POST PROCESSING
-// ======================================================
+// ============================================================
 
 const composer = new EffectComposer(renderer);
 
-const renderPass = new RenderPass(scene, camera);
-
-composer.addPass(renderPass);
+composer.addPass(
+  new RenderPass(scene, camera)
+);
 
 const ssaoPass = new SSAOPass(
   scene,
@@ -118,13 +174,11 @@ const bloomPass = new UnrealBloomPass(
 
 composer.addPass(bloomPass);
 
-const outputPass = new OutputPass();
+composer.addPass(new OutputPass());
 
-composer.addPass(outputPass);
-
-// ======================================================
-// GRAPHIC PRESETS
-// ======================================================
+// ============================================================
+// GRAPHICS PRESETS
+// ============================================================
 
 const presets = {
   ultra: {
@@ -162,31 +216,23 @@ const presets = {
 
 let currentPreset = "ultra";
 
-function setQuality(name) {
+function setQuality(name, notify = true) {
   const preset = presets[name] || presets.ultra;
 
   currentPreset = name;
 
-  renderer.setPixelRatio(
-    Math.min(
-      window.devicePixelRatio,
-      preset.pixelRatio
-    )
+  const pixelRatio = Math.min(
+    window.devicePixelRatio || 1,
+    preset.pixelRatio
   );
 
-  composer.setPixelRatio(
-    Math.min(
-      window.devicePixelRatio,
-      preset.pixelRatio
-    )
-  );
+  renderer.setPixelRatio(pixelRatio);
+  composer.setPixelRatio(pixelRatio);
 
   composer.setSize(
     window.innerWidth,
     window.innerHeight
   );
-
-  renderer.shadowMap.enabled = true;
 
   sunLight.shadow.mapSize.set(
     preset.shadow,
@@ -198,23 +244,25 @@ function setQuality(name) {
     sunLight.shadow.map = null;
   }
 
-  bloomPass.strength = preset.bloom;
+  renderer.shadowMap.enabled = true;
+  sunLight.castShadow = name !== "performance";
 
+  bloomPass.strength = preset.bloom;
   renderer.toneMappingExposure = preset.exposure;
 
   scene.fog.density = preset.fog;
 
-  const performanceMode = name === "performance";
-
-  sunLight.castShadow = !performanceMode;
-
   ssaoPass.enabled =
     $("ssaoToggle").checked &&
-    !performanceMode;
+    name !== "performance";
 
   bloomPass.enabled = $("bloomToggle").checked;
 
-  showToast("GRAFİK MODU: " + name.toUpperCase());
+  renderer.shadowMap.needsUpdate = true;
+
+  if (notify) {
+    showToast("GRAFİK MODU: " + name.toUpperCase());
+  }
 }
 
 $("quality").addEventListener("change", (event) => {
@@ -236,56 +284,9 @@ $("distance").addEventListener("input", (event) => {
   camera.updateProjectionMatrix();
 });
 
-setQuality("ultra");
-
-// ======================================================
-// LIGHTING
-// ======================================================
-
-const hemisphereLight = new THREE.HemisphereLight(
-  0xc6e2ff,
-  0x414b42,
-  1.8
-);
-
-scene.add(hemisphereLight);
-
-const ambientLight = new THREE.AmbientLight(
-  0xffffff,
-  0.32
-);
-
-scene.add(ambientLight);
-
-const sunLight = new THREE.DirectionalLight(
-  0xffedcf,
-  2.2
-);
-
-sunLight.position.set(150, 250, 100);
-
-sunLight.castShadow = true;
-
-sunLight.shadow.mapSize.set(2048, 2048);
-
-sunLight.shadow.camera.left = -250;
-sunLight.shadow.camera.right = 250;
-sunLight.shadow.camera.top = 250;
-sunLight.shadow.camera.bottom = -250;
-
-sunLight.shadow.camera.near = 1;
-sunLight.shadow.camera.far = 700;
-
-sunLight.shadow.bias = -0.0002;
-sunLight.shadow.normalBias = 0.025;
-
-scene.add(sunLight);
-
-scene.add(sunLight.target);
-
-// ======================================================
+// ============================================================
 // MATERIALS
-// ======================================================
+// ============================================================
 
 const materials = {
   ground: new THREE.MeshStandardMaterial({
@@ -332,9 +333,9 @@ const materials = {
   })
 };
 
-// ======================================================
+// ============================================================
 // GROUND
-// ======================================================
+// ============================================================
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(1100, 1100),
@@ -347,9 +348,9 @@ ground.receiveShadow = true;
 
 scene.add(ground);
 
-// ======================================================
-// PROCEDURAL CITY GENERATION
-// ======================================================
+// ============================================================
+// CITY CONFIGURATION
+// ============================================================
 
 const ROAD_COORDS = [
   -360, -270, -180, -90,
@@ -360,15 +361,21 @@ const ROAD_WIDTH = 18;
 
 const buildingColliders = [];
 
+const buildingMatrices = [];
+const rooftopMatrices = [];
 const windowMatrices = [];
 
-const treePositions = [];
-
-const lampPositions = [];
+const buildingColors = [];
 
 const tempObject = new THREE.Object3D();
 
 const buildingGeometry = new THREE.BoxGeometry(1, 1, 1);
+const windowGeometry = new THREE.BoxGeometry(1, 1, 1);
+const rooftopGeometry = new THREE.BoxGeometry(1, 1, 1);
+
+// ============================================================
+// PROCEDURAL BUILDINGS
+// ============================================================
 
 function addBuilding(x, z, width, depth, height) {
   const color = new THREE.Color().setHSL(
@@ -377,29 +384,44 @@ function addBuilding(x, z, width, depth, height) {
     random(0.35, 0.66)
   );
 
-  const wallMaterial = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.82,
-    metalness: 0.08
-  });
-
-  const building = new THREE.Mesh(
-    buildingGeometry,
-    wallMaterial
-  );
-
-  building.scale.set(width, height, depth);
-
-  building.position.set(
+  tempObject.position.set(
     x,
     height / 2,
     z
   );
 
-  building.castShadow = true;
-  building.receiveShadow = true;
+  tempObject.rotation.set(0, 0, 0);
 
-  scene.add(building);
+  tempObject.scale.set(
+    width,
+    height,
+    depth
+  );
+
+  tempObject.updateMatrix();
+
+  buildingMatrices.push(tempObject.matrix.clone());
+  buildingColors.push(color);
+
+  // Rooftop structure
+
+  tempObject.position.set(
+    x,
+    height + 0.8,
+    z
+  );
+
+  tempObject.scale.set(
+    width * 0.22,
+    1.6,
+    depth * 0.22
+  );
+
+  tempObject.updateMatrix();
+
+  rooftopMatrices.push(tempObject.matrix.clone());
+
+  // Collision data
 
   buildingColliders.push({
     minX: x - width / 2,
@@ -408,30 +430,13 @@ function addBuilding(x, z, width, depth, height) {
     maxZ: z + depth / 2
   });
 
-  // Rooftop structure
+  // Windows: front and back
 
-  const rooftop = new THREE.Mesh(
-    new THREE.BoxGeometry(
-      width * 0.24,
-      1.5,
-      depth * 0.24
-    ),
-    wallMaterial
-  );
-
-  rooftop.position.set(
-    x,
-    height + 0.75,
-    z
-  );
-
-  rooftop.castShadow = true;
-
-  scene.add(rooftop);
-
-  // Window generation
-
-  for (let floor = 3.5; floor < height - 2; floor += 4.5) {
+  for (
+    let floor = 4;
+    floor < height - 2;
+    floor += 4.5
+  ) {
     for (
       let px = -width / 2 + 3;
       px < width / 2 - 2;
@@ -441,18 +446,26 @@ function addBuilding(x, z, width, depth, height) {
         tempObject.position.set(
           x + px,
           floor,
-          z + side * (depth / 2 + 0.035)
+          z + side * (depth / 2 + 0.04)
         );
 
         tempObject.rotation.set(0, 0, 0);
 
-        tempObject.scale.set(1.55, 1.8, 0.08);
+        tempObject.scale.set(
+          1.7,
+          1.9,
+          0.08
+        );
 
         tempObject.updateMatrix();
 
-        windowMatrices.push(tempObject.matrix.clone());
+        windowMatrices.push(
+          tempObject.matrix.clone()
+        );
       }
     }
+
+    // Windows: left and right
 
     for (
       let pz = -depth / 2 + 3;
@@ -461,18 +474,28 @@ function addBuilding(x, z, width, depth, height) {
     ) {
       for (const side of [-1, 1]) {
         tempObject.position.set(
-          x + side * (width / 2 + 0.035),
+          x + side * (width / 2 + 0.04),
           floor,
           z + pz
         );
 
-        tempObject.rotation.set(0, Math.PI / 2, 0);
+        tempObject.rotation.set(
+          0,
+          Math.PI / 2,
+          0
+        );
 
-        tempObject.scale.set(1.55, 1.8, 0.08);
+        tempObject.scale.set(
+          1.7,
+          1.9,
+          0.08
+        );
 
         tempObject.updateMatrix();
 
-        windowMatrices.push(tempObject.matrix.clone());
+        windowMatrices.push(
+          tempObject.matrix.clone()
+        );
       }
     }
   }
@@ -487,13 +510,15 @@ function createBuildings() {
       const centerZ =
         (ROAD_COORDS[j] + ROAD_COORDS[j + 1]) / 2;
 
-      const centrality = Math.max(
-        0,
-        1 - Math.sqrt(centerX ** 2 + centerZ ** 2) / 460
+      const distance = Math.sqrt(
+        centerX ** 2 + centerZ ** 2
       );
 
-      const width = random(25, 43);
-      const depth = random(25, 42);
+      const centrality = clamp(
+        1 - distance / 450,
+        0,
+        1
+      );
 
       const height = lerp(
         random(17, 38),
@@ -501,75 +526,92 @@ function createBuildings() {
         centrality
       );
 
-      const offsetX = random(-7, 7);
-      const offsetZ = random(-7, 7);
+      const width = random(28, 43);
+      const depth = random(28, 43);
 
       addBuilding(
-        centerX + offsetX,
-        centerZ + offsetZ,
+        centerX + random(-5, 5),
+        centerZ + random(-5, 5),
         width,
         depth,
         height
       );
-
-      // Smaller secondary building
-
-      if (Math.random() > 0.45) {
-        const secondaryHeight = random(12, 34);
-
-        addBuilding(
-          centerX + random(-22, 22),
-          centerZ + random(-22, 22),
-          random(12, 20),
-          random(12, 20),
-          secondaryHeight
-        );
-      }
     }
   }
 }
 
-function createWindowInstances() {
-  if (windowMatrices.length === 0) return;
+function createBuildingInstances() {
+  const buildings = new THREE.InstancedMesh(
+    buildingGeometry,
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.82,
+      metalness: 0.08
+    }),
+    buildingMatrices.length
+  );
 
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  buildingMatrices.forEach((matrix, index) => {
+    buildings.setMatrixAt(index, matrix);
+    buildings.setColorAt(index, buildingColors[index]);
+  });
 
-  const mesh = new THREE.InstancedMesh(
-    geometry,
+  buildings.instanceMatrix.needsUpdate = true;
+  buildings.castShadow = true;
+  buildings.receiveShadow = true;
+
+  scene.add(buildings);
+
+  const rooftops = new THREE.InstancedMesh(
+    rooftopGeometry,
+    buildings.material,
+    rooftopMatrices.length
+  );
+
+  rooftopMatrices.forEach((matrix, index) => {
+    rooftops.setMatrixAt(index, matrix);
+  });
+
+  rooftops.instanceMatrix.needsUpdate = true;
+  rooftops.castShadow = true;
+
+  scene.add(rooftops);
+
+  const windows = new THREE.InstancedMesh(
+    windowGeometry,
     materials.window,
     windowMatrices.length
   );
 
   windowMatrices.forEach((matrix, index) => {
-    mesh.setMatrixAt(index, matrix);
+    windows.setMatrixAt(index, matrix);
   });
 
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.frustumCulled = true;
+  windows.instanceMatrix.needsUpdate = true;
 
-  scene.add(mesh);
+  scene.add(windows);
 }
 
-// ======================================================
+// ============================================================
 // ROADS AND SIDEWALKS
-// ======================================================
+// ============================================================
 
 function createRoads() {
   const roadLength = 820;
 
-  const roadGeometry = new THREE.BoxGeometry(
+  const verticalRoadGeometry = new THREE.BoxGeometry(
     ROAD_WIDTH,
     0.12,
     roadLength
   );
 
-  const horizontalGeometry = new THREE.BoxGeometry(
+  const horizontalRoadGeometry = new THREE.BoxGeometry(
     roadLength,
     0.12,
     ROAD_WIDTH
   );
 
-  const sidewalkGeometry = new THREE.BoxGeometry(
+  const verticalSidewalkGeometry = new THREE.BoxGeometry(
     3,
     0.22,
     roadLength
@@ -581,13 +623,10 @@ function createRoads() {
     3
   );
 
-  const roadMaterial = materials.road;
-  const sidewalkMaterial = materials.sidewalk;
-
   for (const coordinate of ROAD_COORDS) {
     const verticalRoad = new THREE.Mesh(
-      roadGeometry,
-      roadMaterial
+      verticalRoadGeometry,
+      materials.road
     );
 
     verticalRoad.position.set(
@@ -601,8 +640,8 @@ function createRoads() {
     scene.add(verticalRoad);
 
     const horizontalRoad = new THREE.Mesh(
-      horizontalGeometry,
-      roadMaterial
+      horizontalRoadGeometry,
+      materials.road
     );
 
     horizontalRoad.position.set(
@@ -617,8 +656,8 @@ function createRoads() {
 
     for (const side of [-1, 1]) {
       const verticalSidewalk = new THREE.Mesh(
-        sidewalkGeometry,
-        sidewalkMaterial
+        verticalSidewalkGeometry,
+        materials.sidewalk
       );
 
       verticalSidewalk.position.set(
@@ -631,7 +670,7 @@ function createRoads() {
 
       const horizontalSidewalk = new THREE.Mesh(
         horizontalSidewalkGeometry,
-        sidewalkMaterial
+        materials.sidewalk
       );
 
       horizontalSidewalk.position.set(
@@ -645,19 +684,19 @@ function createRoads() {
   }
 }
 
-// ======================================================
+// ============================================================
 // ROAD MARKINGS
-// ======================================================
+// ============================================================
 
 function createRoadMarkings() {
   const whiteGeometry = new THREE.BoxGeometry(
-    0.18,
+    0.16,
     0.035,
-    6
+    5
   );
 
   const yellowGeometry = new THREE.BoxGeometry(
-    0.24,
+    0.18,
     0.04,
     5
   );
@@ -670,7 +709,7 @@ function createRoadMarkings() {
       for (const side of [-1, 1]) {
         tempObject.position.set(
           coordinate + side * 5,
-          0.10,
+          0.1,
           p
         );
 
@@ -682,7 +721,7 @@ function createRoadMarkings() {
 
         tempObject.position.set(
           p,
-          0.10,
+          0.1,
           coordinate + side * 5
         );
 
@@ -693,22 +732,21 @@ function createRoadMarkings() {
       }
     }
 
-    for (let p = -390; p <= 390; p += 14) {
+    for (let p = -390; p <= 390; p += 13) {
       tempObject.position.set(
         coordinate,
-        0.10,
+        0.1,
         p
       );
 
       tempObject.rotation.set(0, 0, 0);
-      tempObject.scale.set(1, 1, 1);
       tempObject.updateMatrix();
 
       yellowMatrices.push(tempObject.matrix.clone());
 
       tempObject.position.set(
         p,
-        0.10,
+        0.1,
         coordinate
       );
 
@@ -725,15 +763,15 @@ function createRoadMarkings() {
     whiteMatrices.length
   );
 
-  whiteMatrices.forEach((matrix, index) => {
-    whiteMesh.setMatrixAt(index, matrix);
-  });
-
   const yellowMesh = new THREE.InstancedMesh(
     yellowGeometry,
     materials.yellowLine,
     yellowMatrices.length
   );
+
+  whiteMatrices.forEach((matrix, index) => {
+    whiteMesh.setMatrixAt(index, matrix);
+  });
 
   yellowMatrices.forEach((matrix, index) => {
     yellowMesh.setMatrixAt(index, matrix);
@@ -746,9 +784,9 @@ function createRoadMarkings() {
   scene.add(yellowMesh);
 }
 
-// ======================================================
+// ============================================================
 // TREES
-// ======================================================
+// ============================================================
 
 function createTrees() {
   const trunkGeometry = new THREE.CylinderGeometry(
@@ -772,18 +810,9 @@ function createTrees() {
         const x = coordinate + side * 15;
         const z = p + random(-7, 7);
 
-        if (Math.abs(x) > 390 || Math.abs(z) > 390) {
-          continue;
-        }
-
         const scale = random(0.8, 1.3);
 
-        tempObject.position.set(
-          x,
-          2.25,
-          z
-        );
-
+        tempObject.position.set(x, 2.25, z);
         tempObject.rotation.set(0, random(0, 6), 0);
         tempObject.scale.set(scale, scale, scale);
         tempObject.updateMatrix();
@@ -795,8 +824,6 @@ function createTrees() {
           6 * scale,
           z
         );
-
-        tempObject.rotation.set(0, random(0, 6), 0);
 
         tempObject.scale.set(
           scale,
@@ -838,9 +865,9 @@ function createTrees() {
   scene.add(crowns);
 }
 
-// ======================================================
+// ============================================================
 // STREET LIGHTS
-// ======================================================
+// ============================================================
 
 function createStreetLights() {
   const poleGeometry = new THREE.CylinderGeometry(
@@ -868,8 +895,8 @@ function createStreetLights() {
     emissiveIntensity: 0.7
   });
 
-  const poles = [];
-  const heads = [];
+  const poleMatrices = [];
+  const headMatrices = [];
 
   for (const coordinate of ROAD_COORDS) {
     for (let p = -330; p <= 330; p += 65) {
@@ -884,7 +911,7 @@ function createStreetLights() {
         tempObject.scale.set(1, 1, 1);
         tempObject.updateMatrix();
 
-        poles.push(tempObject.matrix.clone());
+        poleMatrices.push(tempObject.matrix.clone());
 
         tempObject.position.set(
           coordinate + side * 13 + side * 0.5,
@@ -892,54 +919,59 @@ function createStreetLights() {
           p
         );
 
-        tempObject.rotation.set(0, side < 0 ? Math.PI : 0, 0);
+        tempObject.rotation.set(
+          0,
+          side < 0 ? Math.PI : 0,
+          0
+        );
+
         tempObject.updateMatrix();
 
-        heads.push(tempObject.matrix.clone());
+        headMatrices.push(tempObject.matrix.clone());
       }
     }
   }
 
-  const poleMesh = new THREE.InstancedMesh(
+  const poles = new THREE.InstancedMesh(
     poleGeometry,
     poleMaterial,
-    poles.length
+    poleMatrices.length
   );
 
-  const headMesh = new THREE.InstancedMesh(
+  const heads = new THREE.InstancedMesh(
     headGeometry,
     headMaterial,
-    heads.length
+    headMatrices.length
   );
 
-  poles.forEach((matrix, index) => {
-    poleMesh.setMatrixAt(index, matrix);
+  poleMatrices.forEach((matrix, index) => {
+    poles.setMatrixAt(index, matrix);
   });
 
-  heads.forEach((matrix, index) => {
-    headMesh.setMatrixAt(index, matrix);
+  headMatrices.forEach((matrix, index) => {
+    heads.setMatrixAt(index, matrix);
   });
 
-  poleMesh.castShadow = true;
+  poles.castShadow = true;
 
-  scene.add(poleMesh);
-  scene.add(headMesh);
+  scene.add(poles);
+  scene.add(heads);
 }
 
-// ======================================================
-// BUILD CITY
-// ======================================================
+// ============================================================
+// CITY INITIALIZATION
+// ============================================================
 
 createRoads();
 createRoadMarkings();
 createBuildings();
-createWindowInstances();
+createBuildingInstances();
 createTrees();
 createStreetLights();
 
-// ======================================================
-// CHARACTER MODEL
-// ======================================================
+// ============================================================
+// CHARACTER
+// ============================================================
 
 function createCharacter() {
   const character = new THREE.Group();
@@ -970,7 +1002,6 @@ function createCharacter() {
   );
 
   torso.position.y = 1.3;
-  torso.castShadow = true;
 
   character.add(torso);
 
@@ -980,9 +1011,11 @@ function createCharacter() {
   );
 
   head.position.y = 2.15;
-  head.castShadow = true;
 
   character.add(head);
+
+  const legs = [];
+  const arms = [];
 
   const legGeometry = new THREE.CapsuleGeometry(
     0.13,
@@ -998,20 +1031,13 @@ function createCharacter() {
     8
   );
 
-  const legs = [];
-  const arms = [];
-
   for (const side of [-1, 1]) {
     const leg = new THREE.Mesh(
       legGeometry,
       pantsMaterial
     );
 
-    leg.position.set(
-      side * 0.19,
-      0.54,
-      0
-    );
+    leg.position.set(side * 0.19, 0.54, 0);
 
     character.add(leg);
     legs.push(leg);
@@ -1021,11 +1047,7 @@ function createCharacter() {
       shoesMaterial
     );
 
-    shoe.position.set(
-      side * 0.19,
-      0.13,
-      -0.08
-    );
+    shoe.position.set(side * 0.19, 0.13, -0.08);
 
     character.add(shoe);
 
@@ -1034,16 +1056,10 @@ function createCharacter() {
       clothingMaterial
     );
 
-    arm.position.set(
-      side * 0.51,
-      1.36,
-      0
-    );
-
+    arm.position.set(side * 0.51, 1.36, 0);
     arm.rotation.z = side * -0.13;
 
     character.add(arm);
-
     arms.push(arm);
   }
 
@@ -1062,16 +1078,15 @@ function createCharacter() {
 }
 
 const characterModel = createCharacter();
-
 const player = characterModel.group;
 
 player.position.set(0, 0, 0);
 
 scene.add(player);
 
-// ======================================================
-// VEHICLE MODEL
-// ======================================================
+// ============================================================
+// VEHICLE
+// ============================================================
 
 function createCar(color = 0x192b48) {
   const car = new THREE.Group();
@@ -1109,8 +1124,6 @@ function createCar(color = 0x192b48) {
   );
 
   body.position.y = 0.85;
-  body.castShadow = true;
-
   car.add(body);
 
   const hood = new THREE.Mesh(
@@ -1119,7 +1132,6 @@ function createCar(color = 0x192b48) {
   );
 
   hood.position.set(0, 1.15, -1.38);
-
   car.add(hood);
 
   const cabin = new THREE.Mesh(
@@ -1128,8 +1140,6 @@ function createCar(color = 0x192b48) {
   );
 
   cabin.position.set(0, 1.55, 0.15);
-  cabin.castShadow = true;
-
   car.add(cabin);
 
   const roof = new THREE.Mesh(
@@ -1138,7 +1148,6 @@ function createCar(color = 0x192b48) {
   );
 
   roof.position.set(0, 2, 0.15);
-
   car.add(roof);
 
   const wheels = [];
@@ -1160,7 +1169,6 @@ function createCar(color = 0x192b48) {
       );
 
       wheel.rotation.z = Math.PI / 2;
-
       wheel.castShadow = true;
 
       wheelGroup.add(wheel);
@@ -1178,33 +1186,17 @@ function createCar(color = 0x192b48) {
       rim.rotation.z = Math.PI / 2;
 
       wheelGroup.add(rim);
-
       car.add(wheelGroup);
 
       wheels.push(wheelGroup);
     }
   }
 
-  const frontLights = new THREE.MeshStandardMaterial({
+  const frontLightMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xffffff,
     emissiveIntensity: 1.8
   });
-
-  for (const x of [-0.73, 0.73]) {
-    const headlight = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.17, 0.09),
-      frontLights
-    );
-
-    headlight.position.set(
-      x,
-      0.98,
-      -2.21
-    );
-
-    car.add(headlight);
-  }
 
   const rearLightMaterial = new THREE.MeshStandardMaterial({
     color: 0xaa1820,
@@ -1213,17 +1205,20 @@ function createCar(color = 0x192b48) {
   });
 
   for (const x of [-0.73, 0.73]) {
+    const headlight = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.17, 0.09),
+      frontLightMaterial
+    );
+
+    headlight.position.set(x, 0.98, -2.21);
+    car.add(headlight);
+
     const rearLight = new THREE.Mesh(
       new THREE.BoxGeometry(0.4, 0.16, 0.1),
       rearLightMaterial
     );
 
-    rearLight.position.set(
-      x,
-      0.98,
-      2.21
-    );
-
+    rearLight.position.set(x, 0.98, 2.21);
     car.add(rearLight);
   }
 
@@ -1241,16 +1236,15 @@ function createCar(color = 0x192b48) {
 }
 
 const vehicleModel = createCar(0x174c91);
-
 const vehicle = vehicleModel.group;
 
 vehicle.position.set(6, 0, 4);
 
 scene.add(vehicle);
 
-// ======================================================
+// ============================================================
 // PARKED VEHICLES
-// ======================================================
+// ============================================================
 
 const parkedColors = [
   0x9d2530,
@@ -1266,38 +1260,35 @@ for (let i = 0; i < 12; i++) {
     parkedColors[i % parkedColors.length]
   );
 
+  const roadIndex = i % ROAD_COORDS.length;
+
   parked.group.position.set(
-    random(-350, 350),
+    ROAD_COORDS[roadIndex] + 6.4,
     0,
-    random(-350, 350)
+    -300 + Math.floor(i / ROAD_COORDS.length) * 65
   );
 
-  parked.group.rotation.y = Math.random() > 0.5
-    ? Math.PI / 2
-    : -Math.PI / 2;
-
+  parked.group.rotation.y = 0;
   parked.group.scale.setScalar(0.87);
 
   scene.add(parked.group);
 }
 
-// ======================================================
+// ============================================================
 // PLAYER STATE
-// ======================================================
+// ============================================================
 
 let isDriving = false;
+let gameStarted = false;
 
 let carSpeed = 0;
-
 let playerStamina = 100;
 
 let jumpVelocity = 0;
-
 let grounded = true;
+let jumpRequested = false;
 
 const keys = {};
-
-const playerPosition = player.position;
 
 const mobileInput = {
   x: 0,
@@ -1306,21 +1297,19 @@ const mobileInput = {
 };
 
 let cameraYaw = 0;
+let cameraPitch = 0.3;
 let cameraDistance = 9;
 
 const cameraTarget = new THREE.Vector3();
-
 const desiredCameraPosition = new THREE.Vector3();
 
 const forwardVector = new THREE.Vector3();
-
 const rightVector = new THREE.Vector3();
-
 const moveVector = new THREE.Vector3();
 
-// ======================================================
-// COLLISION DETECTION
-// ======================================================
+// ============================================================
+// COLLISION SYSTEM
+// ============================================================
 
 function isBlocked(x, z, padding = 0.7) {
   if (
@@ -1344,11 +1333,13 @@ function isBlocked(x, z, padding = 0.7) {
   return false;
 }
 
-// ======================================================
-// INTERACTION
-// ======================================================
+// ============================================================
+// VEHICLE INTERACTION
+// ============================================================
 
 function toggleVehicle() {
+  if (!gameStarted) return;
+
   if (!isDriving) {
     const distance = player.position.distanceTo(
       vehicle.position
@@ -1362,20 +1353,17 @@ function toggleVehicle() {
     isDriving = true;
 
     player.visible = false;
-
-    vehicle.visible = true;
-
     carSpeed = 0;
 
     $("vehicleInfo").classList.remove("hidden");
 
     $("hint").textContent =
-      "W/S SÜRÜŞ   ·   A/D DÖNÜŞ   ·   F ARAÇTAN İN";
+      "W/S SÜRÜŞ · A/D DÖNÜŞ · F ARAÇTAN İN";
 
     showToast("ARACA BİNDİN");
+
   } else {
     isDriving = false;
-
     carSpeed = 0;
 
     const exitX =
@@ -1386,43 +1374,51 @@ function toggleVehicle() {
       vehicle.position.z -
       Math.sin(vehicle.rotation.y) * 3;
 
-    player.position.set(
-      exitX,
-      0,
-      exitZ
-    );
+    if (!isBlocked(exitX, exitZ, 0.6)) {
+      player.position.set(exitX, 0, exitZ);
+    } else {
+      player.position.set(
+        vehicle.position.x + 3,
+        0,
+        vehicle.position.z
+      );
+    }
 
     player.visible = true;
 
     $("vehicleInfo").classList.add("hidden");
 
     $("hint").textContent =
-      "WASD HAREKET   ·   SHIFT KOŞ   ·   F ARACA BİN";
+      "WASD HAREKET · SHIFT KOŞ · F ARACA BİN";
 
     showToast("ARAÇTAN İNDİN");
   }
 }
 
-// ======================================================
-// KEYBOARD CONTROLS
-// ======================================================
+// ============================================================
+// KEYBOARD INPUT
+// ============================================================
 
 window.addEventListener("keydown", (event) => {
-  if (
-    [
-      "KeyW",
-      "KeyA",
-      "KeyS",
-      "KeyD",
-      "Space",
-      "ShiftLeft",
-      "ShiftRight"
-    ].includes(event.code)
-  ) {
+  const movementKeys = [
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "Space",
+    "ShiftLeft",
+    "ShiftRight"
+  ];
+
+  if (movementKeys.includes(event.code)) {
     event.preventDefault();
   }
 
   keys[event.code] = true;
+
+  if (event.code === "Space" && !event.repeat) {
+    jumpRequested = true;
+  }
 
   if (event.code === "KeyF" && !event.repeat) {
     toggleVehicle();
@@ -1437,9 +1433,17 @@ window.addEventListener("keyup", (event) => {
   keys[event.code] = false;
 });
 
-// ======================================================
+window.addEventListener("blur", () => {
+  Object.keys(keys).forEach((key) => {
+    keys[key] = false;
+  });
+
+  mobileInput.running = false;
+});
+
+// ============================================================
 // MOUSE CAMERA
-// ======================================================
+// ============================================================
 
 let mouseDragging = false;
 
@@ -1460,7 +1464,7 @@ window.addEventListener("pointerup", () => {
 });
 
 window.addEventListener("pointermove", (event) => {
-  if (!mouseDragging) return;
+  if (!mouseDragging || !gameStarted) return;
 
   const dx = event.clientX - lastMouseX;
   const dy = event.clientY - lastMouseY;
@@ -1477,8 +1481,6 @@ window.addEventListener("pointermove", (event) => {
   lastMouseY = event.clientY;
 });
 
-let cameraPitch = 0.3;
-
 renderer.domElement.addEventListener("wheel", (event) => {
   cameraDistance = clamp(
     cameraDistance + event.deltaY * 0.01,
@@ -1491,15 +1493,14 @@ renderer.domElement.addEventListener("contextmenu", (event) => {
   event.preventDefault();
 });
 
-// ======================================================
+// ============================================================
 // MOBILE JOYSTICK
-// ======================================================
+// ============================================================
 
 const joystick = $("joystick");
 const stick = $("stick");
 
 let joystickActive = false;
-
 let joystickPointerId = null;
 
 function updateJoystick(event) {
@@ -1513,7 +1514,9 @@ function updateJoystick(event) {
   const dx = event.clientX - centerX;
   const dy = event.clientY - centerY;
 
-  const distance = Math.sqrt(dx * dx + dy * dy);
+  const distance = Math.sqrt(
+    dx * dx + dy * dy
+  );
 
   const scale = Math.min(
     1,
@@ -1567,7 +1570,8 @@ function resetJoystick(event) {
 joystick.addEventListener("pointerup", resetJoystick);
 joystick.addEventListener("pointercancel", resetJoystick);
 
-$("mobileRun").addEventListener("pointerdown", () => {
+$("mobileRun").addEventListener("pointerdown", (event) => {
+  event.preventDefault();
   mobileInput.running = true;
 });
 
@@ -1579,42 +1583,39 @@ $("mobileRun").addEventListener("pointercancel", () => {
   mobileInput.running = false;
 });
 
+$("mobileRun").addEventListener("pointerleave", () => {
+  mobileInput.running = false;
+});
+
 $("mobileEnter").addEventListener("click", toggleVehicle);
 
-// ======================================================
+// ============================================================
 // PLAYER MOVEMENT
-// ======================================================
+// ============================================================
 
 function updatePlayer(delta, time) {
-  const forward = (
-    keys.KeyW ||
-    mobileInput.y < -0.15
-  ) ? 1 : 0;
+  const keyboardForward =
+    (keys.KeyW ? 1 : 0) -
+    (keys.KeyS ? 1 : 0);
 
-  const backward = (
-    keys.KeyS ||
-    mobileInput.y > 0.15
-  ) ? 1 : 0;
+  const keyboardStrafe =
+    (keys.KeyD ? 1 : 0) -
+    (keys.KeyA ? 1 : 0);
 
-  const left = (
-    keys.KeyA ||
-    mobileInput.x < -0.15
-  ) ? 1 : 0;
+  const forwardInput =
+    keyboardForward !== 0
+      ? keyboardForward
+      : -mobileInput.y;
 
-  const right = (
-    keys.KeyD ||
-    mobileInput.x > 0.15
-  ) ? 1 : 0;
+  const strafeInput =
+    keyboardStrafe !== 0
+      ? keyboardStrafe
+      : mobileInput.x;
 
   const running =
     keys.ShiftLeft ||
     keys.ShiftRight ||
     mobileInput.running;
-
-  const inputX =
-    right - left - mobileInput.x * 0;
-
-  const inputZ = backward - forward;
 
   forwardVector.set(
     -Math.sin(cameraYaw),
@@ -1632,32 +1633,21 @@ function updatePlayer(delta, time) {
 
   moveVector.addScaledVector(
     forwardVector,
-    -inputZ
+    forwardInput
   );
 
   moveVector.addScaledVector(
     rightVector,
-    inputX
+    strafeInput
   );
 
-  if (mobileInput.x !== 0 || mobileInput.y !== 0) {
-    moveVector.set(
-      rightVector.x * mobileInput.x +
-      forwardVector.x * (-mobileInput.y),
+  const moving = moveVector.lengthSq() > 0.01;
 
-      0,
-
-      rightVector.z * mobileInput.x +
-      forwardVector.z * (-mobileInput.y)
-    );
-  }
-
-  if (moveVector.lengthSq() > 0) {
+  if (moving) {
     moveVector.normalize();
 
-    const staminaAvailable = playerStamina > 0;
-
-    const actualRun = running && staminaAvailable;
+    const actualRun =
+      running && playerStamina > 0;
 
     const movementSpeed = actualRun ? 12 : 6.5;
 
@@ -1697,6 +1687,7 @@ function updatePlayer(delta, time) {
     if (actualRun) {
       playerStamina -= delta * 22;
     }
+
   } else {
     characterModel.legs.forEach((leg) => {
       leg.rotation.x = lerp(
@@ -1715,21 +1706,28 @@ function updatePlayer(delta, time) {
     });
   }
 
-  if (!running || moveVector.lengthSq() === 0) {
+  if (!running || !moving) {
     playerStamina += delta * 12;
   }
 
-  playerStamina = clamp(playerStamina, 0, 100);
+  playerStamina = clamp(
+    playerStamina,
+    0,
+    100
+  );
 
-  if (keys.Space && grounded) {
+  if (jumpRequested && grounded) {
     jumpVelocity = 7;
     grounded = false;
   }
 
+  jumpRequested = false;
+
   if (!grounded || player.position.y > 0) {
     jumpVelocity -= 18 * delta;
 
-    player.position.y += jumpVelocity * delta;
+    player.position.y +=
+      jumpVelocity * delta;
 
     if (player.position.y <= 0) {
       player.position.y = 0;
@@ -1740,46 +1738,36 @@ function updatePlayer(delta, time) {
 
   $("stamina").style.width =
     playerStamina + "%";
-
-  if (moveVector.lengthSq() === 0) {
-    player.rotation.y = lerp(
-      player.rotation.y,
-      cameraYaw,
-      delta * 0.2
-    );
-  }
 }
 
-// ======================================================
+// ============================================================
 // VEHICLE PHYSICS
-// ======================================================
+// ============================================================
 
 function updateVehicle(delta) {
-  const throttle =
+  const keyboardThrottle =
     (keys.KeyW ? 1 : 0) -
     (keys.KeyS ? 1 : 0);
 
-  const steering =
+  const keyboardSteering =
     (keys.KeyD ? 1 : 0) -
     (keys.KeyA ? 1 : 0);
 
-  const mobileThrottle = -mobileInput.y;
+  const throttle =
+    Math.abs(mobileInput.y) > 0.15
+      ? -mobileInput.y
+      : keyboardThrottle;
 
-  const finalThrottle =
-    Math.abs(mobileThrottle) > 0.15
-      ? mobileThrottle
-      : throttle;
-
-  const finalSteering =
+  const steering =
     Math.abs(mobileInput.x) > 0.15
       ? mobileInput.x
-      : steering;
+      : keyboardSteering;
 
   const acceleration = 17;
 
-  carSpeed += finalThrottle * acceleration * delta;
+  carSpeed += throttle * acceleration * delta;
 
-  if (finalThrottle === 0) {
+  if (throttle === 0) {
     carSpeed *= Math.pow(0.982, delta * 60);
   }
 
@@ -1795,14 +1783,14 @@ function updateVehicle(delta) {
     1
   );
 
-  vehicle.rotation.y +=
-    finalSteering *
+  vehicle.rotation.y -=
+    steering *
     1.8 *
     steeringPower *
     Math.sign(carSpeed || 1) *
     delta;
 
-  const direction = new THREE.Vector3(
+  forwardVector.set(
     -Math.sin(vehicle.rotation.y),
     0,
     -Math.cos(vehicle.rotation.y)
@@ -1810,15 +1798,13 @@ function updateVehicle(delta) {
 
   const nextX =
     vehicle.position.x +
-    direction.x * carSpeed * delta;
+    forwardVector.x * carSpeed * delta;
 
   const nextZ =
     vehicle.position.z +
-    direction.z * carSpeed * delta;
+    forwardVector.z * carSpeed * delta;
 
-  if (
-    !isBlocked(nextX, nextZ, 1.45)
-  ) {
+  if (!isBlocked(nextX, nextZ, 1.45)) {
     vehicle.position.x = nextX;
     vehicle.position.z = nextZ;
   } else {
@@ -1834,16 +1820,15 @@ function updateVehicle(delta) {
   ).padStart(3, "0");
 }
 
-// ======================================================
-// CAMERA FOLLOW SYSTEM
-// ======================================================
+// ============================================================
+// THIRD PERSON CAMERA
+// ============================================================
 
 function updateCamera(delta) {
   const target = isDriving ? vehicle : player;
 
-  const distance = cameraDistance + (
-    isDriving ? 2 : 0
-  );
+  const distance =
+    cameraDistance + (isDriving ? 2 : 0);
 
   const horizontalDistance =
     Math.cos(cameraPitch) * distance;
@@ -1859,14 +1844,14 @@ function updateCamera(delta) {
 
   desiredCameraPosition.set(
     target.position.x +
-    Math.sin(cameraYaw) * horizontalDistance,
+      Math.sin(cameraYaw) * horizontalDistance,
 
     target.position.y +
-    3.1 +
-    verticalDistance,
+      3.1 +
+      verticalDistance,
 
     target.position.z +
-    Math.cos(cameraYaw) * horizontalDistance
+      Math.cos(cameraYaw) * horizontalDistance
   );
 
   camera.position.lerp(
@@ -1877,18 +1862,13 @@ function updateCamera(delta) {
   camera.lookAt(cameraTarget);
 }
 
-// ======================================================
-// DAY AND NIGHT CYCLE
-// ======================================================
+// ============================================================
+// DAY / NIGHT CYCLE
+// ============================================================
 
 let gameTime = 8;
 
 let windowNightIntensity = 0;
-
-const dayColor = new THREE.Color(0x91b9d8);
-const nightColor = new THREE.Color(0x071322);
-
-const currentSkyColor = new THREE.Color();
 
 function updateDayNight(delta) {
   gameTime += delta * 0.04;
@@ -1925,13 +1905,12 @@ function updateDayNight(delta) {
   ambientLight.intensity =
     0.14 + daylight * 0.22;
 
-  currentSkyColor.copy(nightColor).lerp(
-    dayColor,
+  const currentSkyColor = nightColor.clone().lerp(
+    skyColor,
     daylight
   );
 
   scene.background.copy(currentSkyColor);
-
   scene.fog.color.copy(currentSkyColor);
 
   materials.window.emissiveIntensity =
@@ -1940,18 +1919,16 @@ function updateDayNight(delta) {
   $("clock").textContent =
     String(Math.floor(gameTime)).padStart(2, "0") +
     ":" +
-    String(Math.floor((gameTime % 1) * 60)).padStart(2, "0");
-
-  $("weather").textContent =
-    "AÇIK HAVA";
+    String(
+      Math.floor((gameTime % 1) * 60)
+    ).padStart(2, "0");
 }
 
-// ======================================================
+// ============================================================
 // MINIMAP
-// ======================================================
+// ============================================================
 
 const minimap = $("minimap");
-
 const mapContext = minimap.getContext("2d");
 
 function renderMinimap() {
@@ -1961,18 +1938,29 @@ function renderMinimap() {
   const centerX = width / 2;
   const centerY = height / 2;
 
-  const focus = isDriving ? vehicle.position : player.position;
+  const focus = isDriving
+    ? vehicle.position
+    : player.position;
 
-  mapContext.clearRect(0, 0, width, height);
+  mapContext.clearRect(
+    0,
+    0,
+    width,
+    height
+  );
 
   mapContext.fillStyle = "#101c27";
 
-  mapContext.fillRect(0, 0, width, height);
+  mapContext.fillRect(
+    0,
+    0,
+    width,
+    height
+  );
 
   const scale = 0.2;
 
   mapContext.strokeStyle = "#394550";
-
   mapContext.lineWidth = 4;
 
   for (const coordinate of ROAD_COORDS) {
@@ -1983,21 +1971,15 @@ function renderMinimap() {
       centerY + (coordinate - focus.z) * scale;
 
     mapContext.beginPath();
-
     mapContext.moveTo(mapX, 0);
     mapContext.lineTo(mapX, height);
-
     mapContext.stroke();
 
     mapContext.beginPath();
-
     mapContext.moveTo(0, mapY);
     mapContext.lineTo(width, mapY);
-
     mapContext.stroke();
   }
-
-  // Player / vehicle marker
 
   mapContext.save();
 
@@ -2012,58 +1994,71 @@ function renderMinimap() {
   mapContext.fillStyle = "#ffb43d";
 
   mapContext.beginPath();
-
   mapContext.moveTo(0, -9);
   mapContext.lineTo(6, 7);
   mapContext.lineTo(-6, 7);
-
   mapContext.closePath();
-
   mapContext.fill();
 
   mapContext.restore();
 
   if (!isDriving) {
-    const dx =
-      centerX + (vehicle.position.x - focus.x) * scale;
+    const carX =
+      centerX +
+      (vehicle.position.x - focus.x) * scale;
 
-    const dy =
-      centerY + (vehicle.position.z - focus.z) * scale;
+    const carY =
+      centerY +
+      (vehicle.position.z - focus.z) * scale;
 
     mapContext.fillStyle = "#49d9a5";
 
     mapContext.beginPath();
 
-    mapContext.arc(dx, dy, 3.5, 0, Math.PI * 2);
+    mapContext.arc(
+      carX,
+      carY,
+      3.5,
+      0,
+      Math.PI * 2
+    );
 
     mapContext.fill();
   }
 }
 
-// ======================================================
-// DISTRICT
-// ======================================================
+// ============================================================
+// DISTRICT SYSTEM
+// ============================================================
 
 function updateDistrict() {
+  const position = isDriving
+    ? vehicle.position
+    : player.position;
+
   const distance = Math.sqrt(
-    player.position.x ** 2 +
-    player.position.z ** 2
+    position.x ** 2 +
+    position.z ** 2
   );
 
   if (distance < 100) {
-    $("district").textContent = "MERKEZİ İŞ ALANI";
+    $("district").textContent =
+      "MERKEZİ İŞ ALANI";
   } else if (distance < 230) {
-    $("district").textContent = "ŞEHİR MERKEZİ";
+    $("district").textContent =
+      "ŞEHİR MERKEZİ";
   } else if (distance < 350) {
-    $("district").textContent = "KENTSEL BÖLGE";
+    $("district").textContent =
+      "KENTSEL BÖLGE";
   } else {
-    $("district").textContent = "ŞEHİR DIŞI";
+    $("district").textContent =
+      "ŞEHİR DIŞI";
   }
 }
 
-// ======================================================
-// SETTINGS WINDOW
-// ======================================================
+// ============================================================
+// SETTINGS
+// ============================================================
 
 $("settingsBtn").addEventListener("click", () => {
   $("settings").classList.toggle("hidden");
@@ -2073,9 +2068,9 @@ $("closeSettings").addEventListener("click", () => {
   $("settings").classList.add("hidden");
 });
 
-// ======================================================
+// ============================================================
 // NOTIFICATION SYSTEM
-// ======================================================
+// ============================================================
 
 let toastTimeout;
 
@@ -2083,7 +2078,6 @@ function showToast(message) {
   const toast = $("toast");
 
   toast.textContent = message;
-
   toast.classList.add("show");
 
   clearTimeout(toastTimeout);
@@ -2093,11 +2087,9 @@ function showToast(message) {
   }, 2400);
 }
 
-// ======================================================
-// GAME START
-// ======================================================
-
-let gameStarted = false;
+// ============================================================
+// START GAME
+// ============================================================
 
 $("startBtn").addEventListener("click", () => {
   if (gameStarted) return;
@@ -2105,7 +2097,6 @@ $("startBtn").addEventListener("click", () => {
   gameStarted = true;
 
   $("menu").classList.add("hidden");
-
   $("hud").classList.remove("hidden");
 
   if (
@@ -2116,12 +2107,26 @@ $("startBtn").addEventListener("click", () => {
 
   showToast("GÜNEŞ CITY'YE HOŞ GELDİN");
 
-  camera.position.set(0, 5, 11);
+  renderMinimap();
 });
 
-// ======================================================
-// RESIZE
-// ======================================================
+// ============================================================
+// INITIAL QUALITY
+// ============================================================
+
+const isMobileDevice =
+  window.matchMedia("(pointer: coarse)").matches;
+
+const initialQuality =
+  isMobileDevice ? "performance" : "ultra";
+
+$("quality").value = initialQuality;
+
+setQuality(initialQuality, false);
+
+// ============================================================
+// WINDOW RESIZE
+// ============================================================
 
 window.addEventListener("resize", () => {
   camera.aspect =
@@ -2140,23 +2145,15 @@ window.addEventListener("resize", () => {
   );
 });
 
-// ======================================================
-// PERFORMANCE MONITOR
-// ======================================================
-
-let uiUpdateTimer = 0;
-
-let minimapTimer = 0;
-
-let districtTimer = 0;
-
-// ======================================================
+// ============================================================
 // MAIN GAME LOOP
-// ======================================================
+// ============================================================
 
 const clock = new THREE.Clock();
 
 let elapsedTime = 0;
+let minimapTimer = 0;
+let districtTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -2176,10 +2173,8 @@ function animate() {
     }
 
     updateCamera(delta);
-
     updateDayNight(delta);
 
-    uiUpdateTimer += delta;
     minimapTimer += delta;
     districtTimer += delta;
 
@@ -2192,29 +2187,28 @@ function animate() {
       updateDistrict();
       districtTimer = 0;
     }
-
-    uiUpdateTimer = 0;
   }
 
   composer.render();
 }
 
-// ======================================================
+// ============================================================
 // INITIALIZATION
-// ======================================================
+// ============================================================
 
 function initializeGame() {
-  renderer.render(scene, camera);
+  renderMinimap();
 
   setTimeout(() => {
     $("loading").classList.add("hidden");
-
     $("menu").classList.remove("hidden");
   }, 900);
-
-  renderMinimap();
 
   animate();
 }
 
 initializeGame();
+
+// ============================================================
+// END OF GÜNEŞ OPEN WORLD BUILD 0.1.1
+// ============================================================
