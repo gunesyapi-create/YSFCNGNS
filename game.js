@@ -10,14 +10,22 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 // ============================================================
 // GÜNEŞ OPEN WORLD
-// BUILD 0.1.1
-// THREE.JS | PROCEDURAL OPEN WORLD
+// BUILD 0.2.0
+// THREE.JS | OPEN WORLD ENGINE
 // ============================================================
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => {
+  const element = document.getElementById(id);
 
-const clamp = (value, min, max) =>
-  Math.max(min, Math.min(max, value));
+  if (!element) {
+    throw new Error("HTML elementi bulunamadı: " + id);
+  }
+
+  return element;
+};
+
+const clamp = (v, min, max) =>
+  Math.max(min, Math.min(max, v));
 
 const lerp = (a, b, t) =>
   a + (b - a) * t;
@@ -26,26 +34,88 @@ const random = (min, max) =>
   min + Math.random() * (max - min);
 
 // ============================================================
+// ERROR HANDLING
+// ============================================================
+
+let fatalError = false;
+
+function showFatalError(message) {
+  fatalError = true;
+
+  console.error("GÜNEŞ ENGINE:", message);
+
+  const loading = document.getElementById("loading");
+
+  if (!loading) return;
+
+  loading.classList.remove("hidden");
+
+  let errorElement = document.getElementById("engineError");
+
+  if (!errorElement) {
+    errorElement = document.createElement("small");
+    errorElement.id = "engineError";
+
+    errorElement.style.color = "#ff5555";
+    errorElement.style.maxWidth = "90vw";
+    errorElement.style.textAlign = "center";
+    errorElement.style.letterSpacing = "1px";
+
+    loading.appendChild(errorElement);
+  }
+
+  errorElement.textContent = "ENGINE ERROR: " + message;
+}
+
+window.addEventListener("error", (event) => {
+  showFatalError(
+    event.message || "Bilinmeyen JavaScript hatası"
+  );
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  showFatalError(
+    event.reason?.message ||
+    String(event.reason || "Promise hatası")
+  );
+});
+
+// ============================================================
 // SCENE
 // ============================================================
 
 const scene = new THREE.Scene();
 
-const skyColor = new THREE.Color(0x91b9d8);
-const nightColor = new THREE.Color(0x071322);
+const daySky = new THREE.Color(0x91b9d8);
+const nightSky = new THREE.Color(0x071322);
+const currentSky = new THREE.Color();
 
-scene.background = skyColor.clone();
-scene.fog = new THREE.FogExp2(skyColor, 0.00075);
+scene.background = daySky.clone();
+
+scene.fog = new THREE.FogExp2(
+  daySky,
+  0.00065
+);
 
 // ============================================================
 // RENDERER
 // ============================================================
 
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-  alpha: false,
-  powerPreference: "high-performance"
-});
+let renderer;
+
+try {
+  renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: false,
+    powerPreference: "high-performance"
+  });
+} catch (error) {
+  showFatalError(
+    "WebGL başlatılamadı. Tarayıcının WebGL desteğini kontrol et."
+  );
+
+  throw error;
+}
 
 renderer.setSize(
   window.innerWidth,
@@ -53,14 +123,17 @@ renderer.setSize(
 );
 
 renderer.setPixelRatio(
-  Math.min(window.devicePixelRatio || 1, 1.5)
+  Math.min(window.devicePixelRatio || 1, 2)
 );
 
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+
+renderer.toneMappingExposure = 1.08;
 
 renderer.shadowMap.enabled = true;
+
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 $("game").appendChild(renderer.domElement);
@@ -79,7 +152,7 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(0, 5, 11);
 
 // ============================================================
-// ENVIRONMENT
+// ENVIRONMENT MAP
 // ============================================================
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -93,7 +166,6 @@ const environmentTexture = pmremGenerator.fromScene(
 
 scene.environment = environmentTexture;
 
-environmentScene.dispose();
 pmremGenerator.dispose();
 
 // ============================================================
@@ -121,6 +193,7 @@ const sunLight = new THREE.DirectionalLight(
 );
 
 sunLight.position.set(150, 250, 100);
+
 sunLight.castShadow = true;
 
 sunLight.shadow.mapSize.set(2048, 2048);
@@ -136,18 +209,23 @@ sunLight.shadow.camera.far = 700;
 sunLight.shadow.bias = -0.0002;
 sunLight.shadow.normalBias = 0.025;
 
+sunLight.target.position.set(0, 0, 0);
+
 scene.add(sunLight);
 scene.add(sunLight.target);
 
 // ============================================================
-// POST PROCESSING
+// POST PROCESSING PIPELINE
 // ============================================================
 
 const composer = new EffectComposer(renderer);
 
-composer.addPass(
-  new RenderPass(scene, camera)
+const renderPass = new RenderPass(
+  scene,
+  camera
 );
+
+composer.addPass(renderPass);
 
 const ssaoPass = new SSAOPass(
   scene,
@@ -167,14 +245,16 @@ const bloomPass = new UnrealBloomPass(
     window.innerWidth,
     window.innerHeight
   ),
-  0.35,
+  0.42,
   0.45,
   0.85
 );
 
 composer.addPass(bloomPass);
 
-composer.addPass(new OutputPass());
+const outputPass = new OutputPass();
+
+composer.addPass(outputPass);
 
 // ============================================================
 // GRAPHICS PRESETS
@@ -182,18 +262,18 @@ composer.addPass(new OutputPass());
 
 const presets = {
   ultra: {
-    pixelRatio: 1.5,
+    pixelRatio: 2,
     shadow: 2048,
-    bloom: 0.35,
-    exposure: 1.05,
-    fog: 0.00075
+    bloom: 0.42,
+    exposure: 1.08,
+    fog: 0.00065
   },
 
   extreme: {
     pixelRatio: 2,
     shadow: 4096,
-    bloom: 0.45,
-    exposure: 1.08,
+    bloom: 0.5,
+    exposure: 1.1,
     fog: 0.00055
   },
 
@@ -221,13 +301,18 @@ function setQuality(name, notify = true) {
 
   currentPreset = name;
 
-  const pixelRatio = Math.min(
+  const ratio = Math.min(
     window.devicePixelRatio || 1,
     preset.pixelRatio
   );
 
-  renderer.setPixelRatio(pixelRatio);
-  composer.setPixelRatio(pixelRatio);
+  renderer.setPixelRatio(ratio);
+  composer.setPixelRatio(ratio);
+
+  renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+  );
 
   composer.setSize(
     window.innerWidth,
@@ -244,24 +329,26 @@ function setQuality(name, notify = true) {
     sunLight.shadow.map = null;
   }
 
-  renderer.shadowMap.enabled = true;
   sunLight.castShadow = name !== "performance";
 
-  bloomPass.strength = preset.bloom;
+  sunLight.shadow.camera.updateProjectionMatrix();
+
   renderer.toneMappingExposure = preset.exposure;
 
   scene.fog.density = preset.fog;
+
+  bloomPass.strength = preset.bloom;
+
+  bloomPass.enabled = $("bloomToggle").checked;
 
   ssaoPass.enabled =
     $("ssaoToggle").checked &&
     name !== "performance";
 
-  bloomPass.enabled = $("bloomToggle").checked;
-
-  renderer.shadowMap.needsUpdate = true;
-
   if (notify) {
-    showToast("GRAFİK MODU: " + name.toUpperCase());
+    showToast(
+      "GRAFİK MODU: " + name.toUpperCase()
+    );
   }
 }
 
@@ -285,23 +372,25 @@ $("distance").addEventListener("input", (event) => {
 });
 
 // ============================================================
-// MATERIALS
+// PBR MATERIALS
 // ============================================================
 
 const materials = {
   ground: new THREE.MeshStandardMaterial({
     color: 0x53614d,
-    roughness: 1
+    roughness: 1,
+    metalness: 0
   }),
 
   road: new THREE.MeshStandardMaterial({
     color: 0x252a30,
-    roughness: 0.94
+    roughness: 0.93,
+    metalness: 0.02
   }),
 
   sidewalk: new THREE.MeshStandardMaterial({
     color: 0x777b7d,
-    roughness: 0.94
+    roughness: 0.96
   }),
 
   whiteLine: new THREE.MeshStandardMaterial({
@@ -314,10 +403,10 @@ const materials = {
     roughness: 0.9
   }),
 
-  window: new THREE.MeshStandardMaterial({
+  windows: new THREE.MeshStandardMaterial({
     color: 0x7eacc7,
     emissive: 0x24475d,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.3,
     metalness: 0.2,
     roughness: 0.18
   }),
@@ -364,17 +453,12 @@ const buildingColliders = [];
 const buildingMatrices = [];
 const rooftopMatrices = [];
 const windowMatrices = [];
-
 const buildingColors = [];
 
 const tempObject = new THREE.Object3D();
 
-const buildingGeometry = new THREE.BoxGeometry(1, 1, 1);
-const windowGeometry = new THREE.BoxGeometry(1, 1, 1);
-const rooftopGeometry = new THREE.BoxGeometry(1, 1, 1);
-
 // ============================================================
-// PROCEDURAL BUILDINGS
+// PROCEDURAL BUILDING GENERATION
 // ============================================================
 
 function addBuilding(x, z, width, depth, height) {
@@ -400,10 +484,13 @@ function addBuilding(x, z, width, depth, height) {
 
   tempObject.updateMatrix();
 
-  buildingMatrices.push(tempObject.matrix.clone());
+  buildingMatrices.push(
+    tempObject.matrix.clone()
+  );
+
   buildingColors.push(color);
 
-  // Rooftop structure
+  // Rooftop
 
   tempObject.position.set(
     x,
@@ -419,9 +506,11 @@ function addBuilding(x, z, width, depth, height) {
 
   tempObject.updateMatrix();
 
-  rooftopMatrices.push(tempObject.matrix.clone());
+  rooftopMatrices.push(
+    tempObject.matrix.clone()
+  );
 
-  // Collision data
+  // Collision bounds
 
   buildingColliders.push({
     minX: x - width / 2,
@@ -430,7 +519,7 @@ function addBuilding(x, z, width, depth, height) {
     maxZ: z + depth / 2
   });
 
-  // Windows: front and back
+  // Front and rear windows
 
   for (
     let floor = 4;
@@ -446,14 +535,14 @@ function addBuilding(x, z, width, depth, height) {
         tempObject.position.set(
           x + px,
           floor,
-          z + side * (depth / 2 + 0.04)
+          z + side * (depth / 2 + 0.05)
         );
 
         tempObject.rotation.set(0, 0, 0);
 
         tempObject.scale.set(
-          1.7,
-          1.9,
+          1.6,
+          1.8,
           0.08
         );
 
@@ -465,7 +554,7 @@ function addBuilding(x, z, width, depth, height) {
       }
     }
 
-    // Windows: left and right
+    // Side windows
 
     for (
       let pz = -depth / 2 + 3;
@@ -474,7 +563,7 @@ function addBuilding(x, z, width, depth, height) {
     ) {
       for (const side of [-1, 1]) {
         tempObject.position.set(
-          x + side * (width / 2 + 0.04),
+          x + side * (width / 2 + 0.05),
           floor,
           z + pz
         );
@@ -486,8 +575,8 @@ function addBuilding(x, z, width, depth, height) {
         );
 
         tempObject.scale.set(
-          1.7,
-          1.9,
+          1.6,
+          1.8,
           0.08
         );
 
@@ -526,14 +615,11 @@ function createBuildings() {
         centrality
       );
 
-      const width = random(28, 43);
-      const depth = random(28, 43);
-
       addBuilding(
-        centerX + random(-5, 5),
-        centerZ + random(-5, 5),
-        width,
-        depth,
+        centerX + random(-4, 4),
+        centerZ + random(-4, 4),
+        random(34, 42),
+        random(34, 42),
         height
       );
     }
@@ -541,72 +627,74 @@ function createBuildings() {
 }
 
 function createBuildingInstances() {
-  const buildings = new THREE.InstancedMesh(
-    buildingGeometry,
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.82,
-      metalness: 0.08
-    }),
+  const buildingMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.82,
+    metalness: 0.08
+  });
+
+  const buildingMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    buildingMaterial,
     buildingMatrices.length
   );
 
   buildingMatrices.forEach((matrix, index) => {
-    buildings.setMatrixAt(index, matrix);
-    buildings.setColorAt(index, buildingColors[index]);
+    buildingMesh.setMatrixAt(index, matrix);
+    buildingMesh.setColorAt(index, buildingColors[index]);
   });
 
-  buildings.instanceMatrix.needsUpdate = true;
-  buildings.castShadow = true;
-  buildings.receiveShadow = true;
+  buildingMesh.instanceMatrix.needsUpdate = true;
+  buildingMesh.castShadow = true;
+  buildingMesh.receiveShadow = true;
 
-  scene.add(buildings);
+  scene.add(buildingMesh);
 
-  const rooftops = new THREE.InstancedMesh(
-    rooftopGeometry,
-    buildings.material,
+  const rooftopMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    buildingMaterial,
     rooftopMatrices.length
   );
 
   rooftopMatrices.forEach((matrix, index) => {
-    rooftops.setMatrixAt(index, matrix);
+    rooftopMesh.setMatrixAt(index, matrix);
   });
 
-  rooftops.instanceMatrix.needsUpdate = true;
-  rooftops.castShadow = true;
+  rooftopMesh.instanceMatrix.needsUpdate = true;
+  rooftopMesh.castShadow = true;
 
-  scene.add(rooftops);
+  scene.add(rooftopMesh);
 
-  const windows = new THREE.InstancedMesh(
-    windowGeometry,
-    materials.window,
+  const windowMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    materials.windows,
     windowMatrices.length
   );
 
   windowMatrices.forEach((matrix, index) => {
-    windows.setMatrixAt(index, matrix);
+    windowMesh.setMatrixAt(index, matrix);
   });
 
-  windows.instanceMatrix.needsUpdate = true;
+  windowMesh.instanceMatrix.needsUpdate = true;
 
-  scene.add(windows);
+  scene.add(windowMesh);
 }
 
 // ============================================================
-// ROADS AND SIDEWALKS
+// ROAD SYSTEM
 // ============================================================
 
 function createRoads() {
-  const roadLength = 820;
+  const length = 820;
 
   const verticalRoadGeometry = new THREE.BoxGeometry(
     ROAD_WIDTH,
     0.12,
-    roadLength
+    length
   );
 
   const horizontalRoadGeometry = new THREE.BoxGeometry(
-    roadLength,
+    length,
     0.12,
     ROAD_WIDTH
   );
@@ -614,11 +702,11 @@ function createRoads() {
   const verticalSidewalkGeometry = new THREE.BoxGeometry(
     3,
     0.22,
-    roadLength
+    length
   );
 
   const horizontalSidewalkGeometry = new THREE.BoxGeometry(
-    roadLength,
+    length,
     0.22,
     3
   );
@@ -689,6 +777,9 @@ function createRoads() {
 // ============================================================
 
 function createRoadMarkings() {
+  const whiteMatrices = [];
+  const yellowMatrices = [];
+
   const whiteGeometry = new THREE.BoxGeometry(
     0.16,
     0.035,
@@ -700,9 +791,6 @@ function createRoadMarkings() {
     0.04,
     5
   );
-
-  const whiteMatrices = [];
-  const yellowMatrices = [];
 
   for (const coordinate of ROAD_COORDS) {
     for (let p = -390; p <= 390; p += 16) {
@@ -717,7 +805,9 @@ function createRoadMarkings() {
         tempObject.scale.set(1, 1, 1);
         tempObject.updateMatrix();
 
-        whiteMatrices.push(tempObject.matrix.clone());
+        whiteMatrices.push(
+          tempObject.matrix.clone()
+        );
 
         tempObject.position.set(
           p,
@@ -725,10 +815,17 @@ function createRoadMarkings() {
           coordinate + side * 5
         );
 
-        tempObject.rotation.set(0, Math.PI / 2, 0);
+        tempObject.rotation.set(
+          0,
+          Math.PI / 2,
+          0
+        );
+
         tempObject.updateMatrix();
 
-        whiteMatrices.push(tempObject.matrix.clone());
+        whiteMatrices.push(
+          tempObject.matrix.clone()
+        );
       }
     }
 
@@ -742,7 +839,9 @@ function createRoadMarkings() {
       tempObject.rotation.set(0, 0, 0);
       tempObject.updateMatrix();
 
-      yellowMatrices.push(tempObject.matrix.clone());
+      yellowMatrices.push(
+        tempObject.matrix.clone()
+      );
 
       tempObject.position.set(
         p,
@@ -750,10 +849,17 @@ function createRoadMarkings() {
         coordinate
       );
 
-      tempObject.rotation.set(0, Math.PI / 2, 0);
+      tempObject.rotation.set(
+        0,
+        Math.PI / 2,
+        0
+      );
+
       tempObject.updateMatrix();
 
-      yellowMatrices.push(tempObject.matrix.clone());
+      yellowMatrices.push(
+        tempObject.matrix.clone()
+      );
     }
   }
 
@@ -789,6 +895,9 @@ function createRoadMarkings() {
 // ============================================================
 
 function createTrees() {
+  const trunkMatrices = [];
+  const crownMatrices = [];
+
   const trunkGeometry = new THREE.CylinderGeometry(
     0.25,
     0.38,
@@ -801,23 +910,37 @@ function createTrees() {
     2
   );
 
-  const trunkMatrices = [];
-  const crownMatrices = [];
-
   for (const coordinate of ROAD_COORDS) {
-    for (let p = -330; p <= 330; p += 45) {
+    for (let p = -330; p <= 330; p += 55) {
       for (const side of [-1, 1]) {
         const x = coordinate + side * 15;
-        const z = p + random(-7, 7);
+        const z = p + random(-4, 4);
 
-        const scale = random(0.8, 1.3);
+        const scale = random(0.8, 1.2);
 
-        tempObject.position.set(x, 2.25, z);
-        tempObject.rotation.set(0, random(0, 6), 0);
-        tempObject.scale.set(scale, scale, scale);
+        tempObject.position.set(
+          x,
+          2.25,
+          z
+        );
+
+        tempObject.rotation.set(
+          0,
+          random(0, 6),
+          0
+        );
+
+        tempObject.scale.set(
+          scale,
+          scale,
+          scale
+        );
+
         tempObject.updateMatrix();
 
-        trunkMatrices.push(tempObject.matrix.clone());
+        trunkMatrices.push(
+          tempObject.matrix.clone()
+        );
 
         tempObject.position.set(
           x,
@@ -833,7 +956,9 @@ function createTrees() {
 
         tempObject.updateMatrix();
 
-        crownMatrices.push(tempObject.matrix.clone());
+        crownMatrices.push(
+          tempObject.matrix.clone()
+        );
       }
     }
   }
@@ -858,6 +983,9 @@ function createTrees() {
     crowns.setMatrixAt(index, matrix);
   });
 
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+
   trunks.castShadow = true;
   crowns.castShadow = true;
 
@@ -870,6 +998,9 @@ function createTrees() {
 // ============================================================
 
 function createStreetLights() {
+  const poleMatrices = [];
+  const headMatrices = [];
+
   const poleGeometry = new THREE.CylinderGeometry(
     0.09,
     0.13,
@@ -895,9 +1026,6 @@ function createStreetLights() {
     emissiveIntensity: 0.7
   });
 
-  const poleMatrices = [];
-  const headMatrices = [];
-
   for (const coordinate of ROAD_COORDS) {
     for (let p = -330; p <= 330; p += 65) {
       for (const side of [-1, 1]) {
@@ -911,7 +1039,9 @@ function createStreetLights() {
         tempObject.scale.set(1, 1, 1);
         tempObject.updateMatrix();
 
-        poleMatrices.push(tempObject.matrix.clone());
+        poleMatrices.push(
+          tempObject.matrix.clone()
+        );
 
         tempObject.position.set(
           coordinate + side * 13 + side * 0.5,
@@ -927,7 +1057,9 @@ function createStreetLights() {
 
         tempObject.updateMatrix();
 
-        headMatrices.push(tempObject.matrix.clone());
+        headMatrices.push(
+          tempObject.matrix.clone()
+        );
       }
     }
   }
@@ -952,6 +1084,9 @@ function createStreetLights() {
     heads.setMatrixAt(index, matrix);
   });
 
+  poles.instanceMatrix.needsUpdate = true;
+  heads.instanceMatrix.needsUpdate = true;
+
   poles.castShadow = true;
 
   scene.add(poles);
@@ -959,7 +1094,7 @@ function createStreetLights() {
 }
 
 // ============================================================
-// CITY INITIALIZATION
+// CREATE CITY
 // ============================================================
 
 createRoads();
@@ -974,7 +1109,7 @@ createStreetLights();
 // ============================================================
 
 function createCharacter() {
-  const character = new THREE.Group();
+  const group = new THREE.Group();
 
   const skinMaterial = new THREE.MeshStandardMaterial({
     color: 0xc99770,
@@ -991,7 +1126,7 @@ function createCharacter() {
     roughness: 0.9
   });
 
-  const shoesMaterial = new THREE.MeshStandardMaterial({
+  const shoeMaterial = new THREE.MeshStandardMaterial({
     color: 0x111216,
     roughness: 0.8
   });
@@ -1003,7 +1138,7 @@ function createCharacter() {
 
   torso.position.y = 1.3;
 
-  character.add(torso);
+  group.add(torso);
 
   const head = new THREE.Mesh(
     new THREE.SphereGeometry(0.27, 20, 16),
@@ -1012,7 +1147,7 @@ function createCharacter() {
 
   head.position.y = 2.15;
 
-  character.add(head);
+  group.add(head);
 
   const legs = [];
   const arms = [];
@@ -1037,33 +1172,44 @@ function createCharacter() {
       pantsMaterial
     );
 
-    leg.position.set(side * 0.19, 0.54, 0);
+    leg.position.set(
+      side * 0.19,
+      0.54,
+      0
+    );
 
-    character.add(leg);
+    group.add(leg);
     legs.push(leg);
 
     const shoe = new THREE.Mesh(
       new THREE.BoxGeometry(0.28, 0.15, 0.44),
-      shoesMaterial
+      shoeMaterial
     );
 
-    shoe.position.set(side * 0.19, 0.13, -0.08);
+    shoe.position.set(
+      side * 0.19,
+      0.13,
+      -0.08
+    );
 
-    character.add(shoe);
+    group.add(shoe);
 
     const arm = new THREE.Mesh(
       armGeometry,
       clothingMaterial
     );
 
-    arm.position.set(side * 0.51, 1.36, 0);
-    arm.rotation.z = side * -0.13;
+    arm.position.set(
+      side * 0.51,
+      1.36,
+      0
+    );
 
-    character.add(arm);
+    group.add(arm);
     arms.push(arm);
   }
 
-  character.traverse((object) => {
+  group.traverse((object) => {
     if (object.isMesh) {
       object.castShadow = true;
       object.receiveShadow = true;
@@ -1071,13 +1217,14 @@ function createCharacter() {
   });
 
   return {
-    group: character,
+    group,
     legs,
     arms
   };
 }
 
 const characterModel = createCharacter();
+
 const player = characterModel.group;
 
 player.position.set(0, 0, 0);
@@ -1088,7 +1235,7 @@ scene.add(player);
 // VEHICLE
 // ============================================================
 
-function createCar(color = 0x192b48) {
+function createCar(color = 0x174c91) {
   const car = new THREE.Group();
 
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
@@ -1102,9 +1249,7 @@ function createCar(color = 0x192b48) {
   const glassMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x172c3d,
     metalness: 0.4,
-    roughness: 0.12,
-    transparent: true,
-    opacity: 0.9
+    roughness: 0.12
   });
 
   const rubberMaterial = new THREE.MeshStandardMaterial({
@@ -1124,6 +1269,7 @@ function createCar(color = 0x192b48) {
   );
 
   body.position.y = 0.85;
+
   car.add(body);
 
   const hood = new THREE.Mesh(
@@ -1132,6 +1278,7 @@ function createCar(color = 0x192b48) {
   );
 
   hood.position.set(0, 1.15, -1.38);
+
   car.add(hood);
 
   const cabin = new THREE.Mesh(
@@ -1140,6 +1287,7 @@ function createCar(color = 0x192b48) {
   );
 
   cabin.position.set(0, 1.55, 0.15);
+
   car.add(cabin);
 
   const roof = new THREE.Mesh(
@@ -1148,6 +1296,7 @@ function createCar(color = 0x192b48) {
   );
 
   roof.position.set(0, 2, 0.15);
+
   car.add(roof);
 
   const wheels = [];
@@ -1169,6 +1318,7 @@ function createCar(color = 0x192b48) {
       );
 
       wheel.rotation.z = Math.PI / 2;
+
       wheel.castShadow = true;
 
       wheelGroup.add(wheel);
@@ -1186,19 +1336,20 @@ function createCar(color = 0x192b48) {
       rim.rotation.z = Math.PI / 2;
 
       wheelGroup.add(rim);
+
       car.add(wheelGroup);
 
       wheels.push(wheelGroup);
     }
   }
 
-  const frontLightMaterial = new THREE.MeshStandardMaterial({
+  const frontLight = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xffffff,
     emissiveIntensity: 1.8
   });
 
-  const rearLightMaterial = new THREE.MeshStandardMaterial({
+  const rearLight = new THREE.MeshStandardMaterial({
     color: 0xaa1820,
     emissive: 0xff1728,
     emissiveIntensity: 1
@@ -1207,19 +1358,21 @@ function createCar(color = 0x192b48) {
   for (const x of [-0.73, 0.73]) {
     const headlight = new THREE.Mesh(
       new THREE.BoxGeometry(0.42, 0.17, 0.09),
-      frontLightMaterial
+      frontLight
     );
 
     headlight.position.set(x, 0.98, -2.21);
+
     car.add(headlight);
 
-    const rearLight = new THREE.Mesh(
+    const backlight = new THREE.Mesh(
       new THREE.BoxGeometry(0.4, 0.16, 0.1),
-      rearLightMaterial
+      rearLight
     );
 
-    rearLight.position.set(x, 0.98, 2.21);
-    car.add(rearLight);
+    backlight.position.set(x, 0.98, 2.21);
+
+    car.add(backlight);
   }
 
   car.traverse((object) => {
@@ -1236,6 +1389,7 @@ function createCar(color = 0x192b48) {
 }
 
 const vehicleModel = createCar(0x174c91);
+
 const vehicle = vehicleModel.group;
 
 vehicle.position.set(6, 0, 4);
@@ -1334,6 +1488,26 @@ function isBlocked(x, z, padding = 0.7) {
 }
 
 // ============================================================
+// NOTIFICATION SYSTEM
+// ============================================================
+
+let toastTimeout;
+
+function showToast(message) {
+  const toast = $("toast");
+
+  toast.textContent = message;
+
+  toast.classList.add("show");
+
+  clearTimeout(toastTimeout);
+
+  toastTimeout = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2400);
+}
+
+// ============================================================
 // VEHICLE INTERACTION
 // ============================================================
 
@@ -1353,6 +1527,7 @@ function toggleVehicle() {
     isDriving = true;
 
     player.visible = false;
+
     carSpeed = 0;
 
     $("vehicleInfo").classList.remove("hidden");
@@ -1568,6 +1743,7 @@ function resetJoystick(event) {
 }
 
 joystick.addEventListener("pointerup", resetJoystick);
+
 joystick.addEventListener("pointercancel", resetJoystick);
 
 $("mobileRun").addEventListener("pointerdown", (event) => {
@@ -1763,9 +1939,7 @@ function updateVehicle(delta) {
       ? mobileInput.x
       : keyboardSteering;
 
-  const acceleration = 17;
-
-  carSpeed += throttle * acceleration * delta;
+  carSpeed += throttle * 17 * delta;
 
   if (throttle === 0) {
     carSpeed *= Math.pow(0.982, delta * 60);
@@ -1863,12 +2037,10 @@ function updateCamera(delta) {
 }
 
 // ============================================================
-// DAY / NIGHT CYCLE
+// DAY AND NIGHT
 // ============================================================
 
 let gameTime = 8;
-
-let windowNightIntensity = 0;
 
 function updateDayNight(delta) {
   gameTime += delta * 0.04;
@@ -1888,7 +2060,7 @@ function updateDayNight(delta) {
     1
   );
 
-  windowNightIntensity = 1 - daylight;
+  const nightIntensity = 1 - daylight;
 
   sunLight.position.set(
     Math.cos(angle) * 300,
@@ -1905,16 +2077,17 @@ function updateDayNight(delta) {
   ambientLight.intensity =
     0.14 + daylight * 0.22;
 
-  const currentSkyColor = nightColor.clone().lerp(
-    skyColor,
+  currentSky.copy(nightSky).lerp(
+    daySky,
     daylight
   );
 
-  scene.background.copy(currentSkyColor);
-  scene.fog.color.copy(currentSkyColor);
+  scene.background.copy(currentSky);
 
-  materials.window.emissiveIntensity =
-    0.2 + windowNightIntensity * 1.7;
+  scene.fog.color.copy(currentSky);
+
+  materials.windows.emissiveIntensity =
+    0.2 + nightIntensity * 1.7;
 
   $("clock").textContent =
     String(Math.floor(gameTime)).padStart(2, "0") +
@@ -1922,6 +2095,8 @@ function updateDayNight(delta) {
     String(
       Math.floor((gameTime % 1) * 60)
     ).padStart(2, "0");
+
+  $("weather").textContent = "AÇIK HAVA";
 }
 
 // ============================================================
@@ -1929,6 +2104,7 @@ function updateDayNight(delta) {
 // ============================================================
 
 const minimap = $("minimap");
+
 const mapContext = minimap.getContext("2d");
 
 function renderMinimap() {
@@ -1942,21 +2118,11 @@ function renderMinimap() {
     ? vehicle.position
     : player.position;
 
-  mapContext.clearRect(
-    0,
-    0,
-    width,
-    height
-  );
+  mapContext.clearRect(0, 0, width, height);
 
   mapContext.fillStyle = "#101c27";
 
-  mapContext.fillRect(
-    0,
-    0,
-    width,
-    height
-  );
+  mapContext.fillRect(0, 0, width, height);
 
   const scale = 0.2;
 
@@ -1994,9 +2160,11 @@ function renderMinimap() {
   mapContext.fillStyle = "#ffb43d";
 
   mapContext.beginPath();
+
   mapContext.moveTo(0, -9);
   mapContext.lineTo(6, 7);
   mapContext.lineTo(-6, 7);
+
   mapContext.closePath();
   mapContext.fill();
 
@@ -2042,17 +2210,13 @@ function updateDistrict() {
   );
 
   if (distance < 100) {
-    $("district").textContent =
-      "MERKEZİ İŞ ALANI";
+    $("district").textContent = "MERKEZİ İŞ ALANI";
   } else if (distance < 230) {
-    $("district").textContent =
-      "ŞEHİR MERKEZİ";
+    $("district").textContent = "ŞEHİR MERKEZİ";
   } else if (distance < 350) {
-    $("district").textContent =
-      "KENTSEL BÖLGE";
+    $("district").textContent = "KENTSEL BÖLGE";
   } else {
-    $("district").textContent =
-      "ŞEHİR DIŞI";
+    $("district").textContent = "ŞEHİR DIŞI";
   }
 }
 
@@ -2069,34 +2233,16 @@ $("closeSettings").addEventListener("click", () => {
 });
 
 // ============================================================
-// NOTIFICATION SYSTEM
-// ============================================================
-
-let toastTimeout;
-
-function showToast(message) {
-  const toast = $("toast");
-
-  toast.textContent = message;
-  toast.classList.add("show");
-
-  clearTimeout(toastTimeout);
-
-  toastTimeout = setTimeout(() => {
-    toast.classList.remove("show");
-  }, 2400);
-}
-
-// ============================================================
 // START GAME
 // ============================================================
 
 $("startBtn").addEventListener("click", () => {
-  if (gameStarted) return;
+  if (gameStarted || fatalError) return;
 
   gameStarted = true;
 
   $("menu").classList.add("hidden");
+
   $("hud").classList.remove("hidden");
 
   if (
@@ -2111,14 +2257,15 @@ $("startBtn").addEventListener("click", () => {
 });
 
 // ============================================================
-// INITIAL QUALITY
+// INITIAL GRAPHICS SETTINGS
 // ============================================================
 
-const isMobileDevice =
+const isMobile =
   window.matchMedia("(pointer: coarse)").matches;
 
-const initialQuality =
-  isMobileDevice ? "performance" : "ultra";
+const initialQuality = isMobile
+  ? "performance"
+  : "ultra";
 
 $("quality").value = initialQuality;
 
@@ -2158,6 +2305,8 @@ let districtTimer = 0;
 function animate() {
   requestAnimationFrame(animate);
 
+  if (fatalError) return;
+
   const delta = Math.min(
     clock.getDelta(),
     0.05
@@ -2173,6 +2322,7 @@ function animate() {
     }
 
     updateCamera(delta);
+
     updateDayNight(delta);
 
     minimapTimer += delta;
@@ -2197,18 +2347,29 @@ function animate() {
 // ============================================================
 
 function initializeGame() {
-  renderMinimap();
+  try {
+    renderMinimap();
 
-  setTimeout(() => {
-    $("loading").classList.add("hidden");
-    $("menu").classList.remove("hidden");
-  }, 900);
+    composer.render();
 
-  animate();
+    animate();
+
+    setTimeout(() => {
+      if (fatalError) return;
+
+      $("loading").classList.add("hidden");
+
+      $("menu").classList.remove("hidden");
+    }, 700);
+
+  } catch (error) {
+    showFatalError(error.message);
+  }
 }
 
 initializeGame();
 
 // ============================================================
-// END OF GÜNEŞ OPEN WORLD BUILD 0.1.1
+// END OF GÜNEŞ OPEN WORLD
+// BUILD 0.2.0
 // ============================================================
