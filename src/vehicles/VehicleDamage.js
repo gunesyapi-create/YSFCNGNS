@@ -3,9 +3,15 @@ import * as THREE from "three";
 
 // ============================================================
 // GÜNEŞ OPEN WORLD
-// VEHICLE DAMAGE SYSTEM
+// ADVANCED VEHICLE DAMAGE SYSTEM
 // BUILD 0.3.0
-// MESH DEFORMATION / MECHANICAL DAMAGE
+//
+// COLLISION DAMAGE
+// MESH DEFORMATION
+// MECHANICAL DAMAGE
+// COMPONENT DAMAGE
+// DETACHABLE PARTS
+// DEBRIS SIMULATION
 // ============================================================
 
 export class VehicleDamage {
@@ -16,15 +22,24 @@ export class VehicleDamage {
             throw new Error("Geçerli araç modeli gerekli.");
         }
 
-        this.vehicle = vehicleRoot;
+        this.vehicleRoot = vehicleRoot;
+
+        this.scene =
+            options.scene ||
+            vehicleRoot.parent ||
+            null;
 
         this.options = {
             maximumHealth: 100,
-            deformationRadius: 0.75,
-            deformationMultiplier: 0.025,
-            componentDamageMultiplier: 1,
-            detachmentThreshold: 75,
+            minimumImpactSpeed: 3,
+            damageMultiplier: 0.8,
+            maximumImpactDamage: 30,
+            deformationRadius: 0.65,
+            maximumDentDepth: 0.14,
+            detachmentThreshold: 15,
             gravity: 9.81,
+            debrisLifetime: 8,
+            maximumDebris: 30,
             ...options
         };
 
@@ -41,7 +56,14 @@ export class VehicleDamage {
         this.components = new Map();
         this.debris = [];
 
-        this.destroyed = false;
+        this.disposed = false;
+
+        this.debrisRoot = new THREE.Group();
+        this.debrisRoot.name = "GUNES_VEHICLE_DEBRIS";
+
+        if (this.scene) {
+            this.scene.add(this.debrisRoot);
+        }
 
         this.initialize();
 
@@ -53,58 +75,31 @@ export class VehicleDamage {
 
     initialize() {
 
-        this.vehicle.traverse((object) => {
+        this.vehicleRoot.traverse((object) => {
 
             if (!object.isMesh) return;
 
-            const geometry = object.geometry.clone();
-
-            object.geometry = geometry;
-
-            const position = geometry.attributes.position;
-
-            const originalPositions = new Float32Array(
-                position.array
-            );
-
-            this.meshRecords.set(object.uuid, {
-                mesh: object,
-                geometry,
-                originalPositions,
-                damagedVertices: new Float32Array(
-                    position.count
-                )
-            });
-
-            this.components.set(object.uuid, {
-                name: object.name || "UNKNOWN_PART",
-                mesh: object,
-                health: 100,
-                detached: false,
-                type: this.detectComponentType(object.name)
+            this.registerComponent(object, {
+                type: this.detectComponentType(object.name),
+                detachable: false
             });
 
         });
 
+        console.info(
+            "GÜNEŞ VEHICLE DAMAGE INITIALIZED",
+            this.getReport()
+        );
+
     }
 
     // ========================================================
-    // COMPONENT TYPE
+    // COMPONENT CLASSIFICATION
     // ========================================================
 
     detectComponentType(name = "") {
 
         const value = name.toLowerCase();
-
-        if (
-            value.includes("hood") ||
-            value.includes("door") ||
-            value.includes("bumper") ||
-            value.includes("fender") ||
-            value.includes("body")
-        ) {
-            return "BODY";
-        }
 
         if (
             value.includes("wheel") ||
@@ -116,179 +111,215 @@ export class VehicleDamage {
 
         if (
             value.includes("glass") ||
-            value.includes("window")
+            value.includes("window") ||
+            value.includes("windshield")
         ) {
             return "GLASS";
         }
 
         if (
-            value.includes("light") ||
+            value.includes("headlight") ||
+            value.includes("taillight") ||
             value.includes("mirror")
         ) {
-            return "ELECTRICAL";
+            return "LIGHT";
         }
 
-        return "GENERAL";
+        if (
+            value.includes("engine") ||
+            value.includes("motor")
+        ) {
+            return "ENGINE";
+        }
+
+        if (
+            value.includes("transmission") ||
+            value.includes("gearbox")
+        ) {
+            return "TRANSMISSION";
+        }
+
+        return "BODY";
 
     }
 
     // ========================================================
-    // REGISTER COMPONENT
+    // COMPONENT REGISTRATION
     // ========================================================
 
-    registerComponent(mesh, type = "BODY") {
+    registerComponent(mesh, options = {}) {
+
+        this.checkDisposed();
 
         if (!mesh?.isMesh) {
-            throw new Error("Geçerli Mesh gerekli.");
+            throw new Error("Geçerli THREE.Mesh gerekli.");
         }
 
-        if (!this.meshRecords.has(mesh.uuid)) {
-
-            const geometry = mesh.geometry.clone();
-
-            mesh.geometry = geometry;
-
-            const position = geometry.attributes.position;
-
-            this.meshRecords.set(mesh.uuid, {
-                mesh,
-                geometry,
-                originalPositions: new Float32Array(
-                    position.array
-                ),
-                damagedVertices: new Float32Array(
-                    position.count
-                )
-            });
-
+        if (this.components.has(mesh.uuid)) {
+            return this.components.get(mesh.uuid);
         }
 
-        this.components.set(mesh.uuid, {
-            name: mesh.name || "CUSTOM_COMPONENT",
+        const originalGeometry = mesh.geometry;
+
+        const geometry = originalGeometry.clone();
+
+        mesh.geometry = geometry;
+
+        const position = geometry.attributes.position;
+
+        if (!position) {
+            mesh.geometry = originalGeometry;
+            geometry.dispose();
+
+            throw new Error(
+                "Mesh position attribute içermiyor."
+            );
+        }
+
+        const record = {
+
             mesh,
+
+            originalGeometry,
+
+            geometry,
+
+            originalPositions: new Float32Array(
+                position.array
+            ),
+
+            dents: [],
+
+            originalParent: mesh.parent,
+
+            originalPosition: mesh.position.clone(),
+
+            originalQuaternion: mesh.quaternion.clone(),
+
+            originalScale: mesh.scale.clone(),
+
+            originalMaterials: Array.isArray(mesh.material)
+                ? mesh.material.map((material) => material.clone())
+                : mesh.material.clone()
+
+        };
+
+        this.meshRecords.set(mesh.uuid, record);
+
+        const component = {
+
+            id: mesh.uuid,
+
+            name: options.name || mesh.name || "UNKNOWN_COMPONENT",
+
+            mesh,
+
+            type: options.type ||
+                this.detectComponentType(mesh.name),
+
             health: 100,
+
+            detachable: options.detachable ?? false,
+
             detached: false,
-            type
+
+            originalParent: mesh.parent
+
+        };
+
+        this.components.set(mesh.uuid, component);
+
+        return component;
+
+    }
+
+    // ========================================================
+    // CUSTOM COMPONENT REGISTRATION
+    // ========================================================
+
+    registerDetachablePart(mesh, options = {}) {
+
+        return this.registerComponent(mesh, {
+            ...options,
+            detachable: true
         });
 
     }
 
     // ========================================================
-    // LOCAL MESH DEFORMATION
-    // ========================================================
-
-    deformMesh(mesh, localPoint, localNormal, strength) {
-
-        const record = this.meshRecords.get(mesh.uuid);
-
-        if (!record || !mesh.geometry.attributes.position) {
-            return;
-        }
-
-        const position = record.geometry.attributes.position;
-
-        const point = new THREE.Vector3(
-            localPoint.x,
-            localPoint.y,
-            localPoint.z
-        );
-
-        const normal = new THREE.Vector3(
-            localNormal.x,
-            localNormal.y,
-            localNormal.z
-        ).normalize();
-
-        const radius = this.options.deformationRadius;
-
-        const positions = record.originalPositions;
-
-        for (let i = 0; i < position.count; i++) {
-
-            const offset = i * 3;
-
-            const original = new THREE.Vector3(
-                positions[offset],
-                positions[offset + 1],
-                positions[offset + 2]
-            );
-
-            const distance = original.distanceTo(point);
-
-            if (distance > radius * 2.5) continue;
-
-            const influence = Math.exp(
-                -(distance * distance) /
-                (radius * radius)
-            );
-
-            const displacement =
-                influence *
-                strength *
-                this.options.deformationMultiplier;
-
-            original.addScaledVector(
-                normal,
-                -displacement
-            );
-
-            position.setXYZ(
-                i,
-                original.x,
-                original.y,
-                original.z
-            );
-
-        }
-
-        position.needsUpdate = true;
-
-        record.geometry.computeVertexNormals();
-        record.geometry.computeBoundingBox();
-        record.geometry.computeBoundingSphere();
-
-    }
-
-    // ========================================================
-    // IMPACT DAMAGE
+    // COLLISION DAMAGE
     // ========================================================
 
     applyImpact(options = {}) {
 
-        if (this.destroyed) return null;
+        this.checkDisposed();
 
         const {
             mesh = null,
-            point = new THREE.Vector3(),
-            normal = new THREE.Vector3(0, 0, 1),
-            impulse = 0,
+            localPoint = null,
+            localNormal = null,
+            worldPoint = null,
+            worldNormal = null,
             relativeSpeed = 0,
-            componentType = "BODY"
+            impulse = 0,
+            mass = 1300
         } = options;
 
-        const impactPower = Math.max(
-            Math.abs(impulse),
-            Math.abs(relativeSpeed) * 0.75
+        const speed = Math.max(
+            0,
+            Math.abs(relativeSpeed),
+            Math.abs(impulse) / Math.max(mass, 1)
         );
 
-        if (impactPower < 3) {
+        if (speed < this.options.minimumImpactSpeed) {
             return null;
         }
 
         const damage = Math.min(
-            30,
-            impactPower * 0.7 *
-            this.options.componentDamageMultiplier
+            this.options.maximumImpactDamage,
+            (speed - this.options.minimumImpactSpeed) *
+            this.options.damageMultiplier
         );
+
+        if (damage <= 0) return null;
 
         this.health = Math.max(
             0,
             this.health - damage * 0.35
         );
 
-        const component = mesh
-            ? this.components.get(mesh.uuid)
-            : null;
+        let component = null;
+
+        if (mesh) {
+
+            component = this.components.get(mesh.uuid);
+
+        }
+
+        let point = localPoint;
+        let normal = localNormal;
+
+        if (
+            mesh &&
+            worldPoint &&
+            worldNormal
+        ) {
+
+            mesh.updateWorldMatrix(true, false);
+
+            point = mesh.worldToLocal(
+                worldPoint.clone()
+            );
+
+            const normalMatrix = new THREE.Matrix3()
+                .setFromMatrix4(mesh.matrixWorld)
+                .transpose();
+
+            normal = worldNormal.clone()
+                .applyMatrix3(normalMatrix)
+                .normalize();
+
+        }
 
         if (component) {
 
@@ -297,70 +328,39 @@ export class VehicleDamage {
                 component.health - damage
             );
 
-            if (
-                component.type === "BODY" ||
-                component.type === "GENERAL"
-            ) {
-
-                this.bodyHealth = Math.max(
-                    0,
-                    this.bodyHealth - damage * 0.6
-                );
-
-            }
-
-            if (component.type === "WHEEL") {
-
-                const wheelIndex = this.getWheelIndex(mesh);
-
-                if (wheelIndex !== -1) {
-
-                    this.wheelHealth[wheelIndex] = Math.max(
-                        0,
-                        this.wheelHealth[wheelIndex] - damage
-                    );
-
-                }
-
-            }
-
-            if (
-                component.type === "GLASS" &&
-                component.health <= 25
-            ) {
-
-                component.mesh.material = new THREE.MeshBasicMaterial({
-                    color: 0x53616a,
-                    wireframe: true,
-                    transparent: true,
-                    opacity: 0.5
-                });
-
-            }
-
-            if (
-                component.health <=
-                100 - this.options.detachmentThreshold
-            ) {
-
-                this.detachComponent(mesh);
-
-            }
+            this.applyComponentDamage(
+                component,
+                damage
+            );
 
         }
 
         if (
             mesh &&
-            this.meshRecords.has(mesh.uuid) &&
-            componentType === "BODY"
+            point &&
+            normal &&
+            component?.type === "BODY"
         ) {
 
             this.deformMesh(
                 mesh,
                 point,
                 normal,
-                impactPower
+                damage
             );
+
+        }
+
+        if (component?.detachable) {
+
+            if (
+                component.health <=
+                this.options.detachmentThreshold
+            ) {
+
+                this.detachComponent(component);
+
+            }
 
         }
 
@@ -368,17 +368,31 @@ export class VehicleDamage {
             100 - this.health;
 
         const result = {
-            impactPower,
+
             damage,
+
+            impactSpeed: speed,
+
             health: this.health,
+
             bodyHealth: this.bodyHealth,
+
             engineHealth: this.engineHealth,
+
             transmissionHealth: this.transmissionHealth,
-            damageLevel: this.damageLevel
+
+            damageLevel: this.damageLevel,
+
+            component: component?.name || null
+
         };
 
+        if (typeof this.options.onDamage === "function") {
+            this.options.onDamage(result);
+        }
+
         console.info(
-            "VEHICLE DAMAGE:",
+            "GÜNEŞ VEHICLE IMPACT:",
             result
         );
 
@@ -387,28 +401,95 @@ export class VehicleDamage {
     }
 
     // ========================================================
-    // WHEEL INDEX
+    // COMPONENT DAMAGE
     // ========================================================
 
-    getWheelIndex(mesh) {
+    applyComponentDamage(component, damage) {
+
+        switch (component.type) {
+
+            case "BODY":
+
+                this.bodyHealth = Math.max(
+                    0,
+                    this.bodyHealth - damage
+                );
+
+                break;
+
+            case "ENGINE":
+
+                this.engineHealth = Math.max(
+                    0,
+                    this.engineHealth - damage
+                );
+
+                break;
+
+            case "TRANSMISSION":
+
+                this.transmissionHealth = Math.max(
+                    0,
+                    this.transmissionHealth - damage
+                );
+
+                break;
+
+            case "WHEEL":
+
+                this.damageWheel(
+                    component.mesh,
+                    damage
+                );
+
+                break;
+
+            case "GLASS":
+
+                this.damageGlass(component);
+
+                break;
+
+            case "LIGHT":
+
+                this.damageLight(component);
+
+                break;
+
+        }
+
+    }
+
+    // ========================================================
+    // WHEEL DAMAGE
+    // ========================================================
+
+    damageWheel(mesh, damage) {
 
         const name = mesh.name.toLowerCase();
 
-        const wheelNames = [
+        const mapping = [
             ["front_left", "wheel_fl", "wheel_0"],
             ["front_right", "wheel_fr", "wheel_1"],
             ["rear_left", "wheel_rl", "wheel_2"],
             ["rear_right", "wheel_rr", "wheel_3"]
         ];
 
-        for (let i = 0; i < wheelNames.length; i++) {
+        for (let i = 0; i < mapping.length; i++) {
 
             if (
-                wheelNames[i].some((entry) =>
-                    name.includes(entry)
+                mapping[i].some((part) =>
+                    name.includes(part)
                 )
             ) {
+
+                this.wheelHealth[i] = Math.max(
+                    0,
+                    this.wheelHealth[i] - damage
+                );
+
                 return i;
+
             }
 
         }
@@ -418,19 +499,183 @@ export class VehicleDamage {
     }
 
     // ========================================================
+    // GLASS DAMAGE
+    // ========================================================
+
+    damageGlass(component) {
+
+        const mesh = component.mesh;
+
+        const materials = Array.isArray(mesh.material)
+            ? mesh.material
+            : [mesh.material];
+
+        for (const material of materials) {
+
+            if (!material) continue;
+
+            material.transparent = true;
+
+            material.opacity = Math.max(
+                0.25,
+                component.health / 100
+            );
+
+            material.roughness = 0.55;
+
+            material.needsUpdate = true;
+
+        }
+
+    }
+
+    // ========================================================
+    // LIGHT DAMAGE
+    // ========================================================
+
+    damageLight(component) {
+
+        const materials = Array.isArray(
+            component.mesh.material
+        )
+            ? component.mesh.material
+            : [component.mesh.material];
+
+        if (component.health < 50) {
+
+            for (const material of materials) {
+
+                if (material.emissive) {
+
+                    material.emissiveIntensity *= 0.5;
+
+                }
+
+            }
+
+        }
+
+        if (component.health <= 10) {
+
+            component.mesh.visible = false;
+
+        }
+
+    }
+
+    // ========================================================
+    // MESH DEFORMATION
+    // ========================================================
+
+    deformMesh(mesh, localPoint, localNormal, damage) {
+
+        const record = this.meshRecords.get(mesh.uuid);
+
+        if (!record) return;
+
+        const point = localPoint.clone();
+
+        const normal = localNormal.clone().normalize();
+
+        const radius = this.options.deformationRadius;
+
+        const depth = Math.min(
+            this.options.maximumDentDepth,
+            damage / this.options.maximumImpactDamage *
+            this.options.maximumDentDepth
+        );
+
+        record.dents.push({
+
+            point,
+
+            normal,
+
+            radius,
+
+            depth
+
+        });
+
+        const geometry = record.geometry;
+
+        const positions = geometry.attributes.position;
+
+        const original = record.originalPositions;
+
+        const vertex = new THREE.Vector3();
+
+        const result = new THREE.Vector3();
+
+        const maxRadius = radius * 2.5;
+
+        for (let i = 0; i < positions.count; i++) {
+
+            const offset = i * 3;
+
+            vertex.set(
+                original[offset],
+                original[offset + 1],
+                original[offset + 2]
+            );
+
+            result.copy(vertex);
+
+            for (const dent of record.dents) {
+
+                const distance = vertex.distanceTo(
+                    dent.point
+                );
+
+                if (distance > maxRadius) continue;
+
+                const influence = Math.exp(
+                    -(distance * distance) /
+                    (dent.radius * dent.radius)
+                );
+
+                result.addScaledVector(
+                    dent.normal,
+                    -dent.depth * influence
+                );
+
+            }
+
+            positions.setXYZ(
+                i,
+                result.x,
+                result.y,
+                result.z
+            );
+
+        }
+
+        positions.needsUpdate = true;
+
+        geometry.computeVertexNormals();
+
+        geometry.computeBoundingBox();
+
+        geometry.computeBoundingSphere();
+
+    }
+
+    // ========================================================
     // MECHANICAL DAMAGE
     // ========================================================
 
     applyMechanicalDamage(type, amount) {
 
-        if (this.destroyed) return;
+        this.checkDisposed();
 
         const damage = Math.max(
             0,
             Number(amount) || 0
         );
 
-        switch (type.toUpperCase()) {
+        const key = String(type).toUpperCase();
+
+        switch (key) {
 
             case "ENGINE":
 
@@ -462,7 +707,10 @@ export class VehicleDamage {
             case "WHEEL":
 
                 this.wheelHealth = this.wheelHealth.map(
-                    (health) => Math.max(0, health - damage)
+                    (health) => Math.max(
+                        0,
+                        health - damage
+                    )
                 );
 
                 break;
@@ -470,7 +718,7 @@ export class VehicleDamage {
             default:
 
                 throw new Error(
-                    "Bilinmeyen mekanik hasar türü: " + type
+                    "Bilinmeyen mekanik hasar: " + key
                 );
 
         }
@@ -502,7 +750,7 @@ export class VehicleDamage {
     }
 
     // ========================================================
-    // WHEEL GRIP
+    // TIRE GRIP
     // ========================================================
 
     getWheelGrip(index) {
@@ -521,28 +769,22 @@ export class VehicleDamage {
     }
 
     // ========================================================
-    // COMPONENT DETACHMENT
+    // DETACH COMPONENT
     // ========================================================
 
-    detachComponent(mesh) {
-
-        const component = mesh
-            ? this.components.get(mesh.uuid)
-            : null;
+    detachComponent(component) {
 
         if (
             !component ||
+            !component.detachable ||
             component.detached ||
-            !mesh.parent
+            !component.mesh.parent ||
+            !this.scene
         ) {
             return false;
         }
 
-        if (component.type === "BODY") {
-            return false;
-        }
-
-        const parent = mesh.parent;
+        const mesh = component.mesh;
 
         const worldPosition = new THREE.Vector3();
 
@@ -552,48 +794,36 @@ export class VehicleDamage {
 
         mesh.getWorldQuaternion(worldQuaternion);
 
-        parent.remove(mesh);
+        const debris = new THREE.Group();
 
-        const debrisGroup = new THREE.Group();
+        debris.position.copy(worldPosition);
 
-        debrisGroup.position.copy(worldPosition);
+        debris.quaternion.copy(worldQuaternion);
 
-        debrisGroup.quaternion.copy(worldQuaternion);
+        this.debrisRoot.add(debris);
 
-        debrisGroup.add(mesh);
-
-        mesh.position.set(0, 0, 0);
-
-        mesh.quaternion.identity();
-
-        const debrisScene =
-            this.options.debrisScene ||
-            this.vehicle.parent;
-
-        if (!debrisScene) {
-            parent.add(mesh);
-            return false;
-        }
-
-        debrisScene.add(debrisGroup);
+        debris.attach(mesh);
 
         component.detached = true;
 
-        mesh.castShadow = true;
-
         this.debris.push({
-            group: debrisGroup,
+
+            group: debris,
+
             velocity: new THREE.Vector3(
                 (Math.random() - 0.5) * 4,
                 2 + Math.random() * 3,
                 (Math.random() - 0.5) * 4
             ),
+
             angularVelocity: new THREE.Vector3(
                 Math.random() * 4,
                 Math.random() * 4,
                 Math.random() * 4
             ),
-            lifetime: 8
+
+            lifetime: this.options.debrisLifetime
+
         });
 
         return true;
@@ -606,11 +836,15 @@ export class VehicleDamage {
 
     update(delta) {
 
-        if (this.destroyed) return;
+        if (this.disposed) return;
 
         const dt = Math.min(delta, 0.05);
 
-        for (let i = this.debris.length - 1; i >= 0; i--) {
+        for (
+            let i = this.debris.length - 1;
+            i >= 0;
+            i--
+        ) {
 
             const item = this.debris[i];
 
@@ -633,15 +867,19 @@ export class VehicleDamage {
             item.group.rotation.z +=
                 item.angularVelocity.z * dt;
 
+            // Simple ground collision
+
             if (item.group.position.y < 0.15) {
 
                 item.group.position.y = 0.15;
 
-                item.velocity.y *= -0.18;
+                item.velocity.y *= -0.2;
 
                 item.velocity.x *= 0.7;
 
                 item.velocity.z *= 0.7;
+
+                item.angularVelocity.multiplyScalar(0.75);
 
             }
 
@@ -656,52 +894,6 @@ export class VehicleDamage {
             }
 
         }
-
-    }
-
-    // ========================================================
-    // RESTORE VEHICLE
-    // ========================================================
-
-    repair() {
-
-        if (this.destroyed) return;
-
-        this.health = 100;
-        this.bodyHealth = 100;
-        this.engineHealth = 100;
-        this.transmissionHealth = 100;
-
-        this.wheelHealth = [100, 100, 100, 100];
-
-        this.damageLevel = 0;
-
-        for (const component of this.components.values()) {
-
-            component.health = 100;
-
-        }
-
-        for (const [uuid, record] of this.meshRecords) {
-
-            const attribute =
-                record.geometry.attributes.position;
-
-            attribute.array.set(
-                record.originalPositions
-            );
-
-            attribute.needsUpdate = true;
-
-            record.geometry.computeVertexNormals();
-
-            record.geometry.computeBoundingSphere();
-
-        }
-
-        this.damageDents = [];
-
-        console.info("VEHICLE REPAIRED");
 
     }
 
@@ -723,37 +915,213 @@ export class VehicleDamage {
 
             wheelHealth: [...this.wheelHealth],
 
-            damageLevel: this.damageLevel,
+            damageLevel: 100 - this.health,
+
+            components: [...this.components.values()].map(
+                (component) => ({
+
+                    name: component.name,
+
+                    type: component.type,
+
+                    health: component.health,
+
+                    detached: component.detached
+
+                })
+            ),
 
             detachedParts: [...this.components.values()]
                 .filter((component) => component.detached)
                 .map((component) => component.name),
 
-            activeDebris: this.debris.length
+            debrisCount: this.debris.length
 
         };
 
     }
 
     // ========================================================
-    // DISPOSAL
+    // REPAIR
+    // ========================================================
+
+    repair() {
+
+        this.checkDisposed();
+
+        this.health = 100;
+
+        this.bodyHealth = 100;
+
+        this.engineHealth = 100;
+
+        this.transmissionHealth = 100;
+
+        this.wheelHealth = [100, 100, 100, 100];
+
+        this.damageLevel = 0;
+
+        // Restore geometry
+
+        for (const record of this.meshRecords.values()) {
+
+            const attribute =
+                record.geometry.attributes.position;
+
+            attribute.array.set(
+                record.originalPositions
+            );
+
+            attribute.needsUpdate = true;
+
+            record.geometry.computeVertexNormals();
+
+            record.geometry.computeBoundingBox();
+
+            record.geometry.computeBoundingSphere();
+
+        }
+
+        // Restore materials and component state
+
+        for (const component of this.components.values()) {
+
+            component.health = 100;
+
+            const mesh = component.mesh;
+
+            const record = this.meshRecords.get(mesh.uuid);
+
+            if (record) {
+
+                mesh.material = Array.isArray(mesh.material)
+                    ? record.originalMaterials.map((material) => material.clone())
+                    : record.originalMaterials.clone();
+
+            }
+
+            mesh.visible = true;
+
+        }
+
+        // Reattach parts
+
+        for (const component of this.components.values()) {
+
+            if (!component.detached) continue;
+
+            const mesh = component.mesh;
+
+            const parent = component.originalParent;
+
+            if (!parent) continue;
+
+            parent.add(mesh);
+
+            const record = this.meshRecords.get(mesh.uuid);
+
+            if (record) {
+
+                mesh.position.copy(record.originalPosition);
+
+                mesh.quaternion.copy(record.originalQuaternion);
+
+                mesh.scale.copy(record.originalScale);
+
+            }
+
+            component.detached = false;
+
+        }
+
+        // Remove debris
+
+        for (const item of this.debris) {
+
+            this.debrisRoot.remove(item.group);
+
+        }
+
+        this.debris.length = 0;
+
+        this.damageDentsClear();
+
+        console.info(
+            "GÜNEŞ VEHICLE FULL REPAIR"
+        );
+
+    }
+
+    // ========================================================
+    // CLEAR DENTS
+    // ========================================================
+
+    damageDentsClear() {
+
+        for (const record of this.meshRecords.values()) {
+
+            record.dents.length = 0;
+
+        }
+
+    }
+
+    // ========================================================
+    // ERROR CHECK
+    // ========================================================
+
+    checkDisposed() {
+
+        if (this.disposed) {
+
+            throw new Error(
+                "VehicleDamage dispose edildi."
+            );
+
+        }
+
+    }
+
+    // ========================================================
+    // DISPOSE
     // ========================================================
 
     dispose() {
 
-        if (this.destroyed) return;
+        if (this.disposed) return;
 
         for (const item of this.debris) {
 
-            if (item.group.parent) {
-                item.group.parent.remove(item.group);
-            }
+            this.debrisRoot.remove(item.group);
 
         }
 
         for (const record of this.meshRecords.values()) {
 
+            record.mesh.geometry =
+                record.originalGeometry;
+
             record.geometry.dispose();
+
+            if (Array.isArray(record.originalMaterials)) {
+
+                record.originalMaterials.forEach(
+                    (material) => material.dispose()
+                );
+
+            } else {
+
+                record.originalMaterials.dispose();
+
+            }
+
+        }
+
+        if (this.debrisRoot.parent) {
+
+            this.debrisRoot.parent.remove(
+                this.debrisRoot
+            );
 
         }
 
@@ -763,10 +1131,10 @@ export class VehicleDamage {
 
         this.debris.length = 0;
 
-        this.destroyed = true;
+        this.disposed = true;
 
         console.info(
-            "VEHICLE DAMAGE SYSTEM DISPOSED"
+            "GÜNEŞ VEHICLE DAMAGE DISPOSED"
         );
 
     }
